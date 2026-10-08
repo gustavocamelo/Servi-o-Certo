@@ -1,0 +1,17 @@
+# Segredos e chaves (nunca commitar)
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Mídia pesada e material de aula
+*.mp4
+*.mov
+
+# Sistema / editor
+.DS_Store
+Thumbs.db
+node_modules/
+.vscode/
+.idea/

@@ -1,0 +1,360 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Obra Certa — Pedreiros avaliados</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo+Black&family=Work+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg: #221f1a;
+    --surface: #2e2a23;
+    --surface-2: #38332b;
+    --brick: #b5482f;
+    --brick-dark: #8f3a26;
+    --mortar: #cdc3ac;
+    --yellow: #e2a53a;
+    --text: #f2ece0;
+    --text-dim: #b9b0a0;
+    --line: rgba(242,236,224,0.10);
+    --radius: 4px;
+  }
+  *{box-sizing:border-box;}
+  html{scroll-behavior:smooth;}
+  body{
+    margin:0;
+    background:var(--bg);
+    color:var(--text);
+    font-family:'Work Sans', sans-serif;
+    -webkit-font-smoothing:antialiased;
+  }
+  h1,h2,h3{
+    font-family:'Archivo Black', sans-serif;
+    font-weight:400;
+    line-height:1.05;
+    margin:0;
+  }
+  .mono{font-family:'JetBrains Mono', monospace;}
+  a{color:inherit;}
+
+  /* ---------- Header / brick hero ---------- */
+  header{
+    position:relative;
+    padding:64px 24px 56px;
+    overflow:hidden;
+    background:
+      repeating-linear-gradient(0deg, var(--brick-dark) 0 34px, var(--bg) 34px 38px);
+  }
+  header::before{
+    /* running-bond mortar joints, offset every other row */
+    content:"";
+    position:absolute; inset:0;
+    background:
+      repeating-linear-gradient(90deg, transparent 0 78px, var(--bg) 78px 82px),
+      repeating-linear-gradient(0deg, transparent 0 34px, transparent 34px 38px);
+    background-position: 0 0, 0 0;
+    mix-blend-mode:normal;
+    opacity:0.9;
+  }
+  header::after{
+    /* offset alternate rows to fake running bond */
+    content:"";
+    position:absolute; inset:0;
+    background: repeating-linear-gradient(90deg, transparent 0 78px, var(--bg) 78px 82px);
+    background-position: 41px 38px;
+    background-size: 82px 76px;
+    opacity:0.9;
+  }
+  .hero-inner{ position:relative; max-width:1040px; margin:0 auto; z-index:2;}
+  .eyebrow{
+    display:inline-block;
+    font-family:'JetBrains Mono', monospace;
+    font-size:12px;
+    letter-spacing:.14em;
+    text-transform:uppercase;
+    background:var(--bg);
+    color:var(--yellow);
+    padding:5px 10px;
+    border-radius:2px;
+    margin-bottom:18px;
+  }
+  header h1{
+    font-size:clamp(32px, 5.4vw, 58px);
+    color:var(--text);
+    text-shadow: 0 2px 0 rgba(0,0,0,0.35);
+    max-width:820px;
+  }
+  header p.sub{
+    margin-top:18px;
+    max-width:560px;
+    color:var(--mortar);
+    font-size:17px;
+    line-height:1.55;
+  }
+  .hero-cta{
+    margin-top:30px;
+    display:flex;
+    gap:14px;
+    flex-wrap:wrap;
+  }
+  .btn{
+    font-family:'Work Sans', sans-serif;
+    font-weight:600;
+    font-size:15px;
+    padding:13px 22px;
+    border-radius:3px;
+    border:none;
+    cursor:pointer;
+    transition:transform .15s ease, background .15s ease;
+  }
+  .btn:active{transform:translateY(1px);}
+  .btn-primary{ background:var(--yellow); color:#221f1a; }
+  .btn-primary:hover{ background:#eeb955; }
+  .btn-ghost{ background:transparent; color:var(--text); border:1px solid rgba(242,236,224,0.35); }
+  .btn-ghost:hover{ border-color:var(--text); }
+
+  /* ---------- Filter bar ---------- */
+  .filters{
+    max-width:1040px;
+    margin:-26px auto 0;
+    position:relative;
+    z-index:3;
+    background:var(--surface);
+    border:1px solid var(--line);
+    border-radius:var(--radius);
+    padding:18px 20px;
+    display:flex;
+    gap:12px;
+    flex-wrap:wrap;
+    align-items:center;
+  }
+  .filters input[type="text"]{
+    flex:1 1 220px;
+    background:var(--bg);
+    border:1px solid var(--line);
+    color:var(--text);
+    padding:11px 14px;
+    border-radius:3px;
+    font-family:'Work Sans';
+    font-size:14px;
+  }
+  .filters input::placeholder{color:var(--text-dim);}
+  .chip{
+    font-family:'JetBrains Mono', monospace;
+    font-size:12.5px;
+    padding:8px 13px;
+    border-radius:20px;
+    border:1px solid var(--line);
+    background:var(--bg);
+    color:var(--text-dim);
+    cursor:pointer;
+    letter-spacing:.02em;
+    transition:all .15s ease;
+  }
+  .chip.active, .chip:hover{
+    border-color:var(--brick);
+    color:var(--text);
+    background:rgba(181,72,47,0.18);
+  }
+
+  /* ---------- Section ---------- */
+  main{ max-width:1040px; margin:0 auto; padding:56px 24px 90px; }
+  .section-head{
+    display:flex; justify-content:space-between; align-items:flex-end;
+    margin-bottom:26px; gap:16px; flex-wrap:wrap;
+  }
+  .section-head h2{ font-size:26px; }
+  .count{ color:var(--text-dim); font-family:'JetBrains Mono'; font-size:13px; }
+
+  /* running-bond grid: offset every other row on wide screens */
+  .grid{
+    display:grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap:18px;
+  }
+  .grid > .card:nth-child(4n+3),
+  .grid > .card:nth-child(4n)  { transform: translateY(22px); }
+
+  .card{
+    background:var(--surface);
+    border:1px solid var(--line);
+    border-radius:var(--radius);
+    padding:22px;
+    display:flex;
+    flex-direction:column;
+    gap:14px;
+    transition: border-color .15s ease, transform .15s ease;
+  }
+  .card:hover{ border-color: rgba(181,72,47,0.55); }
+  .card-top{ display:flex; gap:14px; align-items:center; }
+  .avatar{
+    width:52px; height:52px; border-radius:50%;
+    background:var(--brick);
+    color:#fff;
+    display:flex; align-items:center; justify-content:center;
+    font-family:'Archivo Black'; font-size:17px;
+    flex:none;
+  }
+  .who .name{ font-family:'Work Sans'; font-weight:700; font-size:16.5px; }
+  .who .role{ color:var(--text-dim); font-size:13px; margin-top:2px; }
+
+  .rating{ display:flex; align-items:center; gap:8px; }
+  .stars{ color:var(--yellow); font-size:15px; letter-spacing:2px; }
+  .rating .num{ font-family:'JetBrains Mono'; font-size:13px; color:var(--text); }
+  .rating .n{ color:var(--text-dim); font-size:12.5px; }
+
+  .tags{ display:flex; gap:6px; flex-wrap:wrap; }
+  .tag{
+    font-family:'JetBrains Mono'; font-size:11.5px;
+    background:var(--bg); color:var(--mortar);
+    padding:4px 9px; border-radius:3px; border:1px solid var(--line);
+  }
+
+  .review{
+    font-size:13.5px; color:var(--text-dim);
+    border-left:2px solid var(--brick);
+    padding-left:10px;
+    line-height:1.5;
+    font-style:italic;
+  }
+
+  .card-foot{
+    display:flex; justify-content:space-between; align-items:center;
+    margin-top:auto; padding-top:8px; border-top:1px solid var(--line);
+  }
+  .price{ font-family:'JetBrains Mono'; font-size:14px; color:var(--text); }
+  .price span{ color:var(--text-dim); font-size:11.5px; display:block; }
+  .contact-btn{
+    font-family:'Work Sans'; font-weight:600; font-size:13.5px;
+    background:transparent; color:var(--yellow);
+    border:1px solid var(--yellow); padding:8px 14px; border-radius:3px;
+    cursor:pointer;
+  }
+  .contact-btn:hover{ background:var(--yellow); color:#221f1a; }
+
+  footer{
+    border-top:1px solid var(--line);
+    padding:26px 24px; text-align:center;
+    color:var(--text-dim); font-size:13px;
+  }
+
+  @media (max-width:720px){
+    .grid{ grid-template-columns:1fr; }
+    .grid > .card:nth-child(4n+3), .grid > .card:nth-child(4n){ transform:none; }
+    header{ padding:48px 18px 46px; }
+  }
+
+  @media (prefers-reduced-motion: reduce){
+    *{ transition:none !important; scroll-behavior:auto !important; }
+  }
+
+  :focus-visible{ outline:2px solid var(--yellow); outline-offset:2px; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="hero-inner">
+    <span class="eyebrow">Obra Certa · protótipo</span>
+    <h1>Pedreiro bom, com avaliação de quem já contratou.</h1>
+    <p class="sub">Compare profissionais de alvenaria, reboco e reforma da sua região por nota, preço e especialidade — antes de fechar o serviço.</p>
+    <div class="hero-cta">
+      <button class="btn btn-primary">Encontrar pedreiro</button>
+      <button class="btn btn-ghost">Sou profissional, quero anunciar</button>
+    </div>
+  </div>
+</header>
+
+<div class="filters">
+  <input type="text" id="search" placeholder="Buscar por nome ou bairro...">
+  <button class="chip active" data-tag="todos">Todos</button>
+  <button class="chip" data-tag="Alvenaria">Alvenaria</button>
+  <button class="chip" data-tag="Reboco">Reboco</button>
+  <button class="chip" data-tag="Reforma">Reforma</button>
+  <button class="chip" data-tag="Piso">Piso</button>
+  <button class="chip" data-tag="Telhado">Telhado</button>
+</div>
+
+<main>
+  <div class="section-head">
+    <h2>Profissionais perto de você</h2>
+    <span class="count mono" id="count">6 encontrados</span>
+  </div>
+  <div class="grid" id="grid"></div>
+</main>
+
+<footer>
+  Protótipo estático · dados de exemplo · feito pra você visualizar o layout antes de decidir onde hospedar.
+</footer>
+
+<script>
+const pros = [
+  {name:"Antônio Souza", role:"Pedreiro geral", tags:["Alvenaria","Reforma"], rating:4.8, reviews:132, price:"R$ 120", unit:"/dia", review:"Levantou a parede do meu quintal em 2 dias, caprichoso e pontual."},
+  {name:"Marcos Lima", role:"Especialista em reboco", tags:["Reboco","Alvenaria"], rating:4.6, reviews:87, price:"R$ 95", unit:"/dia", review:"Reboco liso, sem trinca até hoje. Recomendo demais."},
+  {name:"Jorge Pereira", role:"Reformas em geral", tags:["Reforma","Piso"], rating:4.9, reviews:204, price:"R$ 150", unit:"/dia", review:"Trocou o piso da cozinha inteira em um fim de semana."},
+  {name:"Carlos Nunes", role:"Telhados e coberturas", tags:["Telhado"], rating:4.4, reviews:41, price:"R$ 180", unit:"/dia", review:"Resolveu um vazamento que 2 outros pedreiros não acharam."},
+  {name:"Roberto Alves", role:"Alvenaria estrutural", tags:["Alvenaria"], rating:4.7, reviews:96, price:"R$ 130", unit:"/dia", review:"Levantou a laje com muita segurança, seguiu o projeto certinho."},
+  {name:"Fábio Ramos", role:"Piso e revestimento", tags:["Piso","Reforma"], rating:4.3, reviews:58, price:"R$ 110", unit:"/dia", review:"Assentou o porcelanato sem nenhum desnível. Ótimo acabamento."},
+];
+
+function initials(name){
+  return name.split(" ").map(p=>p[0]).slice(0,2).join("").toUpperCase();
+}
+function stars(rating){
+  const full = Math.round(rating);
+  return "★".repeat(full) + "☆".repeat(5-full);
+}
+function render(list){
+  const grid = document.getElementById("grid");
+  document.getElementById("count").textContent = list.length + (list.length===1 ? " encontrado" : " encontrados");
+  grid.innerHTML = list.map(p => `
+    <div class="card">
+      <div class="card-top">
+        <div class="avatar">${initials(p.name)}</div>
+        <div class="who">
+          <div class="name">${p.name}</div>
+          <div class="role">${p.role}</div>
+        </div>
+      </div>
+      <div class="rating">
+        <span class="stars">${stars(p.rating)}</span>
+        <span class="num">${p.rating.toFixed(1)}</span>
+        <span class="n">(${p.reviews} avaliações)</span>
+      </div>
+      <div class="tags">${p.tags.map(t=>`<span class="tag">${t}</span>`).join("")}</div>
+      <div class="review">"${p.review}"</div>
+      <div class="card-foot">
+        <div class="price">${p.price}<span>${p.unit}</span></div>
+        <button class="contact-btn">Contatar</button>
+      </div>
+    </div>
+  `).join("");
+}
+
+let activeTag = "todos";
+function applyFilters(){
+  const q = document.getElementById("search").value.trim().toLowerCase();
+  const filtered = pros.filter(p=>{
+    const matchTag = activeTag === "todos" || p.tags.includes(activeTag);
+    const matchQ = !q || p.name.toLowerCase().includes(q) || p.role.toLowerCase().includes(q);
+    return matchTag && matchQ;
+  });
+  render(filtered);
+}
+
+document.querySelectorAll(".chip").forEach(chip=>{
+  chip.addEventListener("click", ()=>{
+    document.querySelectorAll(".chip").forEach(c=>c.classList.remove("active"));
+    chip.classList.add("active");
+    activeTag = chip.dataset.tag;
+    applyFilters();
+  });
+});
+document.getElementById("search").addEventListener("input", applyFilters);
+
+render(pros);
+</script>
+
+</body>
+</html>
