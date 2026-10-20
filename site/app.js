@@ -1244,7 +1244,7 @@ function requireClient(){
 
 async function openChat(pro){
   if(!pro.apiId){
-    toast("Este perfil de exemplo ainda não está ativo no servidor. Rode o seed do backend (veja o README).", true);
+    toast("Chat, login e agendamento precisam do servidor ligado. Rode o site no seu computador (veja o README) ou, se já roda, execute \"npm run seed\".", true);
     return;
   }
   if(!requireClient()) return;
