@@ -1,0 +1,287 @@
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { createApp } from '../src/app.js';
+import { openDb } from '../src/db.js';
+import { isValidCPF, isAdult, looksOffPlatform } from '../src/validators.js';
+
+const DATA_KEY = 'a'.repeat(64);
+const ADMIN = 'chave-admin-de-teste';
+let server, base, db;
+
+before(async () => {
+  db = openDb(':memory:');
+  const app = createApp({ db, config: { dataKey: DATA_KEY, adminKey: ADMIN, echoCodes: true, rateLimitDisabled: true } });
+  await new Promise((r) => { server = app.listen(0, r); });
+  base = `http://127.0.0.1:${server.address().port}`;
+});
+after(() => server.close());
+
+// cliente HTTP com "cookie jar" simples
+function client() {
+  let cookie = '';
+  const call = async (method, path, body, headers = {}) => {
+    const res = await fetch(base + path, {
+      method,
+      headers: { ...(body ? { 'content-type': 'application/json' } : {}), ...(cookie ? { cookie } : {}), ...headers },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+    const set = res.headers.get('set-cookie');
+    if (set) cookie = set.split(';')[0];
+    let json = null; try { json = await res.json(); } catch { /* sem corpo */ }
+    return { status: res.status, body: json, headers: res.headers };
+  };
+  return { get: (p, h) => call('GET', p, null, h), post: (p, b, h) => call('POST', p, b ?? {}, h), del: (p, b) => call('DELETE', p, b) };
+}
+
+const adminH = { 'x-admin-key': ADMIN };
+// gera CPFs válidos e únicos para os testes
+function makeCpf(n) {
+  const base = String(100000000 + n * 7919).slice(0, 9).split('').map(Number);
+  const dv = (arr) => { const len = arr.length; const sum = arr.reduce((a, d, i) => a + d * (len + 1 - i), 0); const r = (sum * 10) % 11; return r === 10 ? 0 : r; };
+  const d1 = dv(base); const d2 = dv([...base, d1]);
+  return [...base, d1, d2].join('');
+}
+let seq = 0;
+function person(role, extra = {}) {
+  const n = seq++;
+  return {
+    role, name: `Pessoa Teste${n}`, email: `pessoa${n}@exemplo.com`, phone: `1199${String(1000000 + n).slice(-7)}`,
+    cpf: makeCpf(n + 1), birthDate: '1990-05-10', password: 'senha1234',
+    ...(role === 'pro' ? { category: 'Pedreiro', city: 'São Carlos', state: 'SP', specialties: 'reboco, alvenaria' } : {}),
+    ...extra,
+  };
+}
+async function signup(role, extra) {
+  const c = client(); const p = person(role, extra);
+  const r = await c.post('/api/auth/register', p);
+  assert.equal(r.status, 201, JSON.stringify(r.body));
+  return { c, p, id: r.body.user.id };
+}
+async function verifyEmail(c) {
+  const r = await c.post('/api/verify/request', { channel: 'email' });
+  const ok = await c.post('/api/verify/confirm', { channel: 'email', code: r.body.devCode });
+  assert.equal(ok.status, 200);
+}
+
+test('validadores: CPF e idade', () => {
+  assert.equal(isValidCPF('529.982.247-25'), true);
+  assert.equal(isValidCPF('52998224726'), false);
+  assert.equal(isValidCPF('11111111111'), false);
+  assert.equal(isAdult('2000-01-01'), true);
+  const hoje = new Date(); const y = hoje.getUTCFullYear() - 17;
+  assert.equal(isAdult(`${y}-01-01`), false);
+  assert.equal(isAdult('2000-02-31'), false);
+  assert.equal(looksOffPlatform('me chama no zap 11 98888-7777'), true);
+  assert.equal(looksOffPlatform('Posso ir amanhã às 9h?'), false);
+});
+
+test('cadastro rejeita CPF inválido, menor de idade, senha fraca e duplicados', async () => {
+  const c = client();
+  assert.equal((await c.post('/api/auth/register', person('client', { cpf: '12345678900' }))).status, 400);
+  assert.equal((await c.post('/api/auth/register', person('client', { birthDate: `${new Date().getUTCFullYear() - 10}-01-01` }))).status, 400);
+  assert.equal((await c.post('/api/auth/register', person('client', { password: '123' }))).status, 400);
+  assert.equal((await c.post('/api/auth/register', { ...person('pro'), city: undefined })).status, 400);
+  const a = person('client');
+  assert.equal((await c.post('/api/auth/register', a)).status, 201);
+  const again = await client().post('/api/auth/register', { ...person('client'), email: a.email });
+  assert.equal(again.status, 409);
+  const sameCpf = await client().post('/api/auth/register', { ...person('client'), cpf: a.cpf });
+  assert.equal(sameCpf.status, 409);
+});
+
+test('CPF fica criptografado no banco e nunca é exposto', async () => {
+  const { c, p, id } = await signup('client');
+  const row = db.prepare('SELECT cpf_enc, password_hash FROM users WHERE id=?').get(id);
+  assert.ok(!row.cpf_enc.includes(p.cpf));
+  assert.ok(row.password_hash.startsWith('scrypt$') && !row.password_hash.includes(p.password));
+  const me = await c.get('/api/me');
+  assert.match(me.body.user.cpfMasked, /^\*\*\*\.\*\*\*\.\d{3}-\d{2}$/);
+  assert.ok(!JSON.stringify(me.body).includes(p.cpf));
+});
+
+test('login por e-mail e por CPF, mensagem genérica e bloqueio após 5 erros', async () => {
+  const { p } = await signup('client');
+  const byEmail = await client().post('/api/auth/login', { identifier: p.email, password: p.password });
+  assert.equal(byEmail.status, 200);
+  const byCpf = await client().post('/api/auth/login', { identifier: p.cpf, password: p.password, role: 'client' });
+  assert.equal(byCpf.status, 200);
+  const wrong = await client().post('/api/auth/login', { identifier: p.email, password: 'errada123' });
+  const ghost = await client().post('/api/auth/login', { identifier: 'ninguem@x.com', password: 'errada123' });
+  assert.equal(wrong.status, 401); assert.equal(wrong.body.error, ghost.body.error);
+  for (let i = 0; i < 5; i++) await client().post('/api/auth/login', { identifier: p.email, password: 'errada123' });
+  const locked = await client().post('/api/auth/login', { identifier: p.email, password: p.password });
+  assert.equal(locked.status, 429);
+});
+
+test('sessão: cookie HttpOnly, logout invalida, rota protegida exige login', async () => {
+  const { c } = await signup('client');
+  const raw = await fetch(base + '/api/auth/login', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
+  assert.equal(raw.status, 400);
+  assert.equal((await client().get('/api/me')).status, 401);
+  assert.equal((await c.get('/api/me')).status, 200);
+  await c.post('/api/auth/logout');
+  assert.equal((await c.get('/api/me')).status, 401);
+});
+
+test('segurança básica: cabeçalhos, JSON obrigatório e origem', async () => {
+  const r = await fetch(base + '/api/health');
+  assert.ok(r.headers.get('x-content-type-options') === 'nosniff');
+  assert.equal(r.headers.get('x-powered-by'), null);
+  const bad = await fetch(base + '/api/auth/login', { method: 'POST', headers: { 'content-type': 'text/plain' }, body: 'x' });
+  assert.equal(bad.status, 415);
+});
+
+test('verificação de e-mail: código errado falha, certo funciona', async () => {
+  const { c } = await signup('client');
+  const req = await c.post('/api/verify/request', { channel: 'email' });
+  assert.equal((await c.post('/api/verify/confirm', { channel: 'email', code: '000000' })).status, 400);
+  assert.equal((await c.post('/api/verify/confirm', { channel: 'email', code: req.body.devCode })).status, 200);
+  assert.equal((await c.get('/api/me')).body.user.emailVerified, true);
+});
+
+test('profissional só aparece na busca com e-mail verificado; CPF/e-mail não vazam', async () => {
+  const pro = await signup('pro', { category: 'Pintor', city: 'Araraquara' });
+  let list = await client().get('/api/professionals?category=Pintor&city=Araraquara');
+  assert.equal(list.body.professionals.length, 0);
+  await verifyEmail(pro.c);
+  list = await client().get('/api/professionals?category=Pintor&city=Araraquara');
+  assert.equal(list.body.professionals.length, 1);
+  const txt = JSON.stringify(list.body);
+  assert.ok(!txt.includes(pro.p.cpf) && !txt.includes(pro.p.email) && !txt.includes(pro.p.phone));
+});
+
+test('identidade: profissional envia, admin aprova, selo aparece', async () => {
+  const pro = await signup('pro', { category: 'Eletricista', city: 'Rio Claro' });
+  await verifyEmail(pro.c);
+  const cl = await signup('client');
+  assert.equal((await cl.c.post('/api/identity', { docType: 'rg', documentRef: 'x', selfieRef: 'y' })).status, 403);
+  assert.equal((await pro.c.post('/api/identity', { docType: 'rg', documentRef: 'doc-1', selfieRef: 'selfie-1' })).status, 201);
+  assert.equal((await client().get('/api/admin/identity')).status, 403);
+  const pend = await client().get('/api/admin/identity', adminH);
+  const sub = pend.body.submissions.find((s) => s.user_id === pro.id);
+  assert.ok(sub);
+  await client().post(`/api/admin/identity/${sub.id}/decide`, { approve: true }, adminH);
+  const list = await client().get('/api/professionals?category=Eletricista');
+  assert.equal(list.body.professionals[0].identityVerified, true);
+});
+
+async function bookedAppointment({ pay = true } = {}) {
+  const pro = await signup('pro'); await verifyEmail(pro.c);
+  const cl = await signup('client'); await verifyEmail(cl.c);
+  const conv = await cl.c.post('/api/conversations', { proId: pro.id });
+  assert.equal(conv.status, 201);
+  const startsAt = new Date(Date.now() + 86_400_000).toISOString();
+  const ap = await cl.c.post('/api/appointments', { conversationId: conv.body.conversationId, startsAt, priceCents: 20000 });
+  assert.equal(ap.status, 201, JSON.stringify(ap.body));
+  const id = ap.body.appointment.id;
+  assert.equal((await cl.c.post(`/api/appointments/${id}/confirm`)).status, 403); // quem propôs não confirma
+  assert.equal((await pro.c.post(`/api/appointments/${id}/confirm`)).status, 200);
+  if (pay) assert.equal((await cl.c.post(`/api/appointments/${id}/pay`)).status, 201);
+  return { pro, cl, id, convId: conv.body.conversationId };
+}
+
+test('pagamento retido: só libera quando o cliente conclui; avaliação só depois', async () => {
+  const { pro, cl, id } = await bookedAppointment();
+  let ap = await pro.c.get(`/api/appointments/${id}`);
+  assert.equal(ap.body.appointment.payment.status, 'held');
+  assert.equal(ap.body.appointment.payment.feeCents, 2000);
+  assert.equal((await pro.c.post(`/api/appointments/${id}/complete`)).status, 403); // profissional não libera
+  assert.equal((await cl.c.post(`/api/appointments/${id}/complete`)).status, 400);  // serviço ainda não aconteceu
+  assert.equal((await cl.c.post('/api/reviews', { appointmentId: id, rating: 5 })).status, 403); // sem concluir, sem avaliar
+  db.prepare('UPDATE appointments SET starts_at=? WHERE id=?').run(Date.now() - 1000, id);
+  assert.equal((await cl.c.post(`/api/appointments/${id}/complete`)).status, 200);
+  ap = await cl.c.get(`/api/appointments/${id}`);
+  assert.equal(ap.body.appointment.payment.status, 'released');
+  assert.equal((await cl.c.post('/api/reviews', { appointmentId: id, rating: 9 })).status, 400);
+  assert.equal((await cl.c.post('/api/reviews', { appointmentId: id, rating: 5, comment: 'Ótimo' })).status, 201);
+  assert.equal((await cl.c.post('/api/reviews', { appointmentId: id, rating: 4 })).status, 409);
+  const revs = await client().get(`/api/professionals/${pro.id}/reviews`);
+  assert.equal(revs.body.reviews.length, 1);
+});
+
+test('pagamento exige e-mail verificado e cancelamento devolve o valor retido', async () => {
+  const pro = await signup('pro'); await verifyEmail(pro.c);
+  const cl = await signup('client'); // sem verificar e-mail
+  const conv = await cl.c.post('/api/conversations', { proId: pro.id });
+  const ap = await cl.c.post('/api/appointments', {
+    conversationId: conv.body.conversationId, startsAt: new Date(Date.now() + 86_400_000).toISOString(), priceCents: 15000 });
+  const id = ap.body.appointment.id;
+  await pro.c.post(`/api/appointments/${id}/confirm`);
+  assert.equal((await cl.c.post(`/api/appointments/${id}/pay`)).status, 403);
+  await verifyEmail(cl.c);
+  assert.equal((await cl.c.post(`/api/appointments/${id}/pay`)).status, 201);
+  const canc = await cl.c.post(`/api/appointments/${id}/cancel`);
+  assert.equal(canc.status, 200);
+  assert.equal(db.prepare('SELECT status FROM payments WHERE appointment_id=?').get(id).status, 'refunded');
+});
+
+test('disputa: pagamento continua retido até o admin decidir', async () => {
+  const { cl, id } = await bookedAppointment();
+  assert.equal((await cl.c.post(`/api/appointments/${id}/dispute`)).status, 200);
+  assert.equal(db.prepare('SELECT status FROM payments WHERE appointment_id=?').get(id).status, 'held');
+  assert.equal((await client().post(`/api/admin/payments/${id}/settle`, { action: 'refund' })).status, 403);
+  assert.equal((await client().post(`/api/admin/payments/${id}/settle`, { action: 'refund' }, adminH)).status, 200);
+  assert.equal(db.prepare('SELECT status FROM payments WHERE appointment_id=?').get(id).status, 'refunded');
+});
+
+test('um usuário de fora não acessa conversa nem agendamento alheio', async () => {
+  const { id, convId } = await bookedAppointment();
+  const stranger = await signup('client');
+  assert.equal((await stranger.c.get(`/api/conversations/${convId}/messages`)).status, 404);
+  assert.equal((await stranger.c.post(`/api/conversations/${convId}/messages`, { body: 'oi' })).status, 404);
+  assert.equal((await stranger.c.get(`/api/appointments/${id}`)).status, 404);
+});
+
+test('mensagens: troca normal e aviso quando tenta levar a conversa/pagamento para fora', async () => {
+  const { pro, cl, convId } = await bookedAppointment({ pay: false });
+  const ok = await cl.c.post(`/api/conversations/${convId}/messages`, { body: 'Pode vir às 9h?' });
+  assert.equal(ok.status, 201); assert.equal(ok.body.warning, undefined);
+  const warn = await pro.c.post(`/api/conversations/${convId}/messages`, { body: 'me chama no zap 16 99999-8888' });
+  assert.ok(warn.body.warning);
+  const msgs = await cl.c.get(`/api/conversations/${convId}/messages`);
+  assert.equal(msgs.body.messages.length, 2);
+  assert.equal(msgs.body.messages[1].flagged, true);
+});
+
+test('bloqueio: impede mensagens, some da busca e pode ser desfeito', async () => {
+  const pro = await signup('pro', { category: 'Jardineiro', city: 'Matão' }); await verifyEmail(pro.c);
+  const cl = await signup('client');
+  const conv = await cl.c.post('/api/conversations', { proId: pro.id });
+  const cid = conv.body.conversationId;
+  assert.equal((await cl.c.post('/api/blocks', { userId: pro.id })).status, 201);
+  assert.equal((await cl.c.post(`/api/conversations/${cid}/messages`, { body: 'oi' })).status, 403);
+  assert.equal((await pro.c.post(`/api/conversations/${cid}/messages`, { body: 'oi' })).status, 403); // mútuo
+  assert.equal((await cl.c.get('/api/professionals?category=Jardineiro')).body.professionals.length, 0);
+  assert.equal((await client().get('/api/professionals?category=Jardineiro')).body.professionals.length, 1);
+  assert.equal((await cl.c.post('/api/conversations', { proId: pro.id })).status, 403);
+  await cl.c.del(`/api/blocks/${pro.id}`);
+  assert.equal((await cl.c.post(`/api/conversations/${cid}/messages`, { body: 'oi' })).status, 201);
+});
+
+test('denúncias: 3 denunciantes diferentes com motivo grave suspendem a conta automaticamente', async () => {
+  const pro = await signup('pro', { category: 'Encanador', city: 'Ibaté' }); await verifyEmail(pro.c);
+  const a = await signup('client'), b = await signup('client'), d = await signup('client');
+  assert.equal((await a.c.post('/api/reports', { userId: pro.id, reason: 'inventado' })).status, 400);
+  await a.c.post('/api/reports', { userId: pro.id, reason: 'harassment' });
+  await a.c.post('/api/reports', { userId: pro.id, reason: 'fraud' }); // mesma pessoa não conta duas vezes
+  await b.c.post('/api/reports', { userId: pro.id, reason: 'fraud' });
+  assert.equal((await client().get('/api/professionals?category=Encanador')).body.professionals.length, 1);
+  await d.c.post('/api/reports', { userId: pro.id, reason: 'unsafe' });
+  assert.equal((await client().get('/api/professionals?category=Encanador')).body.professionals.length, 0);
+  assert.equal((await pro.c.get('/api/me')).status, 401); // sessões encerradas
+  const fila = await client().get('/api/admin/reports', adminH);
+  assert.ok(fila.body.reports.length >= 4);
+  const login = await client().post('/api/auth/login', { identifier: pro.p.email, password: pro.p.password });
+  assert.equal(login.status, 403);
+  await client().post(`/api/admin/reports/${fila.body.reports[0].id}/resolve`, { status: 'dismissed', suspend: false }, adminH);
+  assert.equal((await client().post('/api/auth/login', { identifier: pro.p.email, password: pro.p.password })).status, 200);
+});
+
+test('LGPD: excluir conta apaga os dados pessoais', async () => {
+  const { c, p, id } = await signup('client');
+  assert.equal((await c.del('/api/me', { password: 'errada' })).status, 403);
+  assert.equal((await c.del('/api/me', { password: p.password })).status, 200);
+  const row = db.prepare('SELECT name,email,phone,cpf_enc FROM users WHERE id=?').get(id);
+  assert.deepEqual({ ...row }, { name: 'Conta removida', email: '', phone: '', cpf_enc: '' });
+  assert.equal((await client().post('/api/auth/login', { identifier: p.email, password: p.password })).status, 401);
+});

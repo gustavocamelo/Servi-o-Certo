@@ -15,3 +15,9 @@ Thumbs.db
 node_modules/
 .vscode/
 .idea/
+
+# Banco de dados local do backend
+backend/data/
+*.db
+*.db-wal
+*.db-shm

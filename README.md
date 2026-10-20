@@ -18,6 +18,7 @@ Para testar o login de profissional: `antonio.souza@exemplo.com` / `123456` (con
 ## Estrutura
 ```
 site/      protótipo do site (servicos.html)
+backend/   API (Node + SQLite) com cadastro seguro, chat, agenda, pagamento retido, denúncias
 docs/      Business Model Canvas, Value Proposition Canvas (cliente), guia de segurança do backend
 arquivo/   primeira versão do protótipo (pedreiros.html)
 ```
