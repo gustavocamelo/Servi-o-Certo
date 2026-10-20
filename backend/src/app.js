@@ -1,3 +1,6 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import crypto from 'node:crypto';
 import express from 'express';
 import helmet from 'helmet';
 import rateLimit from 'express-rate-limit';
@@ -28,14 +31,28 @@ export function createApp({ db, config }) {
   const {
     dataKey, adminKey = '', isProd = false, allowedOrigin = '',
     echoCodes = false, deliver = () => {}, rateLimitDisabled = false,
+    uploadDir = './data/uploads', siteDir = '',
   } = config;
+  fs.mkdirSync(uploadDir, { recursive: true });
   const crypt = makeCrypto(dataKey);
   const now = () => Date.now();
 
   const app = express();
   app.disable('x-powered-by');
   app.set('trust proxy', 1);
-  app.use(helmet());
+  app.use(helmet({
+    contentSecurityPolicy: {
+      useDefaults: true,
+      directives: {
+        'script-src': ["'self'"],
+        'style-src': ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
+        'font-src': ["'self'", 'https://fonts.gstatic.com', 'data:'],
+        'img-src': ["'self'", 'data:', 'blob:'],
+        'connect-src': ["'self'"],
+        'upgrade-insecure-requests': isProd ? [] : null,
+      },
+    },
+  }));
   app.use(express.json({ limit: '50kb' }));
 
   // ----- rate limiting -----
@@ -51,7 +68,8 @@ export function createApp({ db, config }) {
   // ----- proteção CSRF: só aceita JSON e confere a origem -----
   app.use('/api', (req, _res, next) => {
     if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method)) {
-      if (req.method !== 'DELETE' || Object.keys(req.body ?? {}).length) {
+      const isUpload = req.path === '/uploads';
+      if (!isUpload && (req.method !== 'DELETE' || Object.keys(req.body ?? {}).length)) {
         if (!req.is('application/json')) return next(new HttpError(415, 'Use application/json.'));
       }
       const origin = req.get('origin');
@@ -143,8 +161,13 @@ export function createApp({ db, config }) {
 
     let profile = null;
     if (role === 'pro') {
+      const cats = Array.isArray(b.categories) && b.categories.length
+        ? b.categories : [b.category];
+      if (cats.length > 12) throw bad('Escolha até 12 serviços.');
       profile = {
-        category: str(b.category, 80, 'categoria'),
+        categories: cats.map((c) => str(c, 80, 'categoria')),
+        category: str(cats[0], 80, 'categoria'),
+        neighborhood: typeof b.neighborhood === 'string' ? b.neighborhood.trim().slice(0, 80) : '',
         specialties: typeof b.specialties === 'string' ? b.specialties.trim().slice(0, 300) : '',
         city: str(b.city, 80, 'cidade'),
         state: typeof b.state === 'string' ? b.state.trim().slice(0, 2).toUpperCase() : '',
@@ -160,7 +183,7 @@ export function createApp({ db, config }) {
     const cpfIdx = crypt.blindIndex(cpf);
 
     const dup = db.prepare(
-      'SELECT 1 FROM users WHERE email_idx=? OR phone_idx=? OR (cpf_idx=? AND role=?)').get(emailIdx, phoneIdx, cpfIdx, role);
+      'SELECT 1 FROM users WHERE role=? AND (email_idx=? OR phone_idx=? OR cpf_idx=?)').get(role, emailIdx, phoneIdx, cpfIdx);
     if (dup) throw new HttpError(409, 'Já existe uma conta com esses dados (e-mail, telefone ou CPF).');
 
     db.exec('BEGIN');
@@ -172,8 +195,11 @@ export function createApp({ db, config }) {
         role, name, email, emailIdx, phone, phoneIdx, crypt.encrypt(cpf), cpfIdx,
         b.birthDate, hashPassword(b.password), now()).lastInsertRowid);
       if (profile) {
-        db.prepare('INSERT INTO pro_profiles (user_id,category,specialties,city,state,bio) VALUES (?,?,?,?,?,?)')
-          .run(id, profile.category, profile.specialties, profile.city, profile.state, profile.bio);
+        db.prepare('INSERT INTO pro_profiles (user_id,category,specialties,city,state,neighborhood,bio) VALUES (?,?,?,?,?,?,?)')
+          .run(id, profile.category, profile.specialties, profile.city, profile.state, profile.neighborhood, profile.bio);
+        for (const c of new Set(profile.categories)) {
+          db.prepare('INSERT INTO pro_categories (user_id,category) VALUES (?,?)').run(id, c);
+        }
       }
       db.exec('COMMIT');
     } catch (e) { db.exec('ROLLBACK'); throw e; }
@@ -190,26 +216,26 @@ export function createApp({ db, config }) {
     const id = identifier.trim();
     const digits = onlyDigits(id);
     const GENERIC = new HttpError(401, 'E-mail/CPF ou senha incorretos.');
-    let user;
+    const wanted = role === 'pro' || role === 'client' ? role : null;
+    let candidates = [];
     if (id.includes('@')) {
-      user = db.prepare('SELECT * FROM users WHERE email_idx=?').get(crypt.blindIndex(id.toLowerCase()));
+      candidates = db.prepare('SELECT * FROM users WHERE email_idx=?').all(crypt.blindIndex(id.toLowerCase()));
     } else if (digits.length === 11) {
-      const r = role === 'pro' || role === 'client' ? role : null;
-      user = r
-        ? db.prepare('SELECT * FROM users WHERE cpf_idx=? AND role=?').get(crypt.blindIndex(digits), r)
-        : db.prepare('SELECT * FROM users WHERE cpf_idx=? ORDER BY id LIMIT 1').get(crypt.blindIndex(digits));
+      candidates = db.prepare('SELECT * FROM users WHERE cpf_idx=?').all(crypt.blindIndex(digits));
     }
-    if (user && user.locked_until > now()) {
+    if (wanted) candidates = candidates.filter((u) => u.role === wanted);
+    if (candidates.some((u) => u.locked_until > now())) {
       throw new HttpError(429, 'Conta temporariamente bloqueada por tentativas erradas. Tente mais tarde.');
     }
-    const ok = verifyPassword(password, user?.password_hash); // sempre roda o hash (evita revelar se a conta existe)
-    if (!user || !ok) {
-      if (user) {
-        const fails = user.failed_logins + 1;
+    let user = null;
+    for (const u of candidates) { if (verifyPassword(password, u.password_hash)) { user = u; break; } }
+    if (!candidates.length) verifyPassword(password, null); // mesmo tempo de resposta, exista a conta ou não
+    if (!user) {
+      for (const u of candidates) {
+        const fails = u.failed_logins + 1;
         const lock = fails >= MAX_FAILED ? now() + LOCK_MS : 0;
-        db.prepare('UPDATE users SET failed_logins=?, locked_until=? WHERE id=?')
-          .run(lock ? 0 : fails, lock, user.id);
-        audit(user.id, 'login_failed');
+        db.prepare('UPDATE users SET failed_logins=?, locked_until=? WHERE id=?').run(lock ? 0 : fails, lock, u.id);
+        audit(u.id, 'login_failed');
       }
       throw GENERIC;
     }
@@ -225,6 +251,11 @@ export function createApp({ db, config }) {
     if (token) db.prepare('DELETE FROM sessions WHERE token_hash=?').run(sha256(token));
     res.setHeader('Set-Cookie', 'sid=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0');
     res.json({ ok: true });
+  });
+
+  // Consulta a sessão sem gerar erro 401 no navegador quando ninguém está logado
+  app.get('/api/session', optionalAuth, (req, res) => {
+    res.json({ user: req.user && !req.user.suspended ? privateUser(req.user) : null });
   });
 
   app.get('/api/me', requireAuth, (req, res) => res.json({ user: privateUser(req.user) }));
@@ -282,13 +313,42 @@ export function createApp({ db, config }) {
     res.json({ verified: true });
   });
 
+  // ================= UPLOAD SEGURO =================
+  // Aceita só JPG/PNG/WebP/PDF de até 5 MB; confere os bytes iniciais (não confia na extensão);
+  // grava com nome aleatório fora da pasta pública. Só o dono e o admin conseguem ler.
+  const MAGIC = {
+    'image/jpeg': (b) => b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff,
+    'image/png': (b) => b.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])),
+    'image/webp': (b) => b.subarray(0, 4).toString() === 'RIFF' && b.subarray(8, 12).toString() === 'WEBP',
+    'application/pdf': (b) => b.subarray(0, 5).toString() === '%PDF-',
+  };
+  const EXT = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'application/pdf': 'pdf' };
+  const uploadLimiter = limiter({ windowMs: 60 * 60_000, limit: 30 });
+  app.post('/api/uploads', requireAuth, uploadLimiter,
+    express.raw({ type: Object.keys(MAGIC), limit: '5mb' }), (req, res) => {
+      const mime = req.get('content-type')?.split(';')[0].trim();
+      if (!MAGIC[mime]) throw new HttpError(415, 'Envie JPG, PNG, WebP ou PDF.');
+      const buf = req.body;
+      if (!Buffer.isBuffer(buf) || buf.length < 16) throw bad('Arquivo vazio.');
+      if (!MAGIC[mime](buf)) throw bad('O conteúdo do arquivo não corresponde ao tipo informado.');
+      const fileName = `${crypto.randomBytes(16).toString('hex')}.${EXT[mime]}`;
+      fs.writeFileSync(path.join(uploadDir, fileName), buf, { mode: 0o600 });
+      const r = db.prepare('INSERT INTO uploads (user_id,mime,file_name,size,created_at) VALUES (?,?,?,?,?)')
+        .run(req.user.id, mime, fileName, buf.length, now());
+      res.status(201).json({ uploadId: Number(r.lastInsertRowid) });
+    });
+
   // ================= VERIFICAÇÃO DE IDENTIDADE (profissional) =================
-  // Os arquivos (documento e selfie) serão enviados a um storage externo; aqui só guardamos a referência.
   app.post('/api/identity', requireAuth, requireRole('pro'), (req, res) => {
     const docType = req.body?.docType;
     if (!['rg', 'cnh'].includes(docType)) throw bad('Documento deve ser rg ou cnh.');
-    const documentRef = str(req.body?.documentRef, 200, 'documento');
-    const selfieRef = str(req.body?.selfieRef, 200, 'selfie');
+    const own = (v) => {
+      const up = db.prepare('SELECT id FROM uploads WHERE id=? AND user_id=?').get(intId(v), req.user.id);
+      if (!up) throw bad('Arquivo não encontrado. Envie o documento e a selfie novamente.');
+      return String(up.id);
+    };
+    const documentRef = own(req.body?.documentUploadId);
+    const selfieRef = own(req.body?.selfieUploadId);
     if (req.user.identity_status === 'approved') throw bad('Identidade já verificada.');
     db.prepare(`INSERT INTO identity_submissions (user_id,doc_type,document_ref,selfie_ref,created_at)
                 VALUES (?,?,?,?,?)`).run(req.user.id, docType, documentRef, selfieRef, now());
@@ -301,23 +361,24 @@ export function createApp({ db, config }) {
   app.get('/api/professionals', optionalAuth, (req, res) => {
     const { category = '', city = '', q = '' } = req.query;
     const rows = db.prepare(
-      `SELECT u.id, u.name, u.identity_status, u.phone_verified, p.category, p.specialties, p.city, p.state, p.bio,
+      `SELECT u.id, u.name, u.email, u.identity_status, u.phone_verified, p.category, p.specialties, p.city, p.state, p.neighborhood, p.bio,
               (SELECT ROUND(AVG(rating),2) FROM reviews r WHERE r.pro_id=u.id) AS rating,
               (SELECT COUNT(*) FROM reviews r WHERE r.pro_id=u.id) AS review_count
        FROM users u JOIN pro_profiles p ON p.user_id=u.id
        WHERE u.role='pro' AND u.suspended=0 AND u.email_verified=1
-         AND (? = '' OR p.category = ?)
+         AND (? = '' OR EXISTS (SELECT 1 FROM pro_categories pc WHERE pc.user_id=u.id AND pc.category = ?))
          AND (? = '' OR LOWER(p.city) = LOWER(?))
          AND (? = '' OR LOWER(p.specialties || ' ' || p.category || ' ' || u.name) LIKE '%' || LOWER(?) || '%')
        ORDER BY (u.identity_status='approved') DESC, rating DESC, review_count DESC
-       LIMIT 100`).all(String(category), String(category), String(city), String(city), String(q), String(q));
+       LIMIT 500`).all(String(category), String(category), String(city), String(city), String(q), String(q));
     const me = req.user?.id;
     res.json({
       professionals: rows.filter((r) => !me || !isBlocked(me, r.id)).map((r) => ({
         id: r.id, name: r.name, category: r.category, specialties: r.specialties,
-        city: r.city, state: r.state, bio: r.bio,
+        city: r.city, state: r.state, neighborhood: r.neighborhood, bio: r.bio,
         rating: r.rating, reviewCount: r.review_count,
         identityVerified: r.identity_status === 'approved', phoneVerified: !!r.phone_verified,
+        demo: r.email.endsWith('@demo.servicocerto.invalid'),
       })),
     });
   });
@@ -344,7 +405,8 @@ export function createApp({ db, config }) {
     const rows = db.prepare(
       `SELECT c.id, c.client_id, c.pro_id, uc.name AS client_name, up.name AS pro_name,
         (SELECT body FROM messages m WHERE m.conversation_id=c.id ORDER BY m.id DESC LIMIT 1) AS last_message,
-        (SELECT created_at FROM messages m WHERE m.conversation_id=c.id ORDER BY m.id DESC LIMIT 1) AS last_at
+        (SELECT created_at FROM messages m WHERE m.conversation_id=c.id ORDER BY m.id DESC LIMIT 1) AS last_at,
+        (SELECT sender_id FROM messages m WHERE m.conversation_id=c.id ORDER BY m.id DESC LIMIT 1) AS last_sender
        FROM conversations c JOIN users uc ON uc.id=c.client_id JOIN users up ON up.id=c.pro_id
        WHERE c.client_id=? OR c.pro_id=? ORDER BY COALESCE(last_at, c.created_at) DESC`)
       .all(req.user.id, req.user.id);
@@ -353,9 +415,23 @@ export function createApp({ db, config }) {
         const otherId = r.client_id === req.user.id ? r.pro_id : r.client_id;
         return {
           id: r.id, otherId, otherName: r.client_id === req.user.id ? r.pro_name : r.client_name,
-          lastMessage: r.last_message, lastAt: r.last_at, blocked: isBlocked(req.user.id, otherId),
+          lastMessage: r.last_message, lastAt: r.last_at, lastMine: r.last_sender === req.user.id, blocked: isBlocked(req.user.id, otherId),
         };
       }),
+    });
+  });
+
+  app.get('/api/conversations/:id', requireAuth, (req, res) => {
+    const c = loadConversation(intId(req.params.id), req.user.id);
+    const otherId = c.client_id === req.user.id ? c.pro_id : c.client_id;
+    const o = db.prepare('SELECT id,name,role,identity_status,suspended FROM users WHERE id=?').get(otherId);
+    const ap = db.prepare(
+      "SELECT * FROM appointments WHERE conversation_id=? AND status!='cancelled' ORDER BY id DESC LIMIT 1").get(c.id);
+    res.json({
+      id: c.id,
+      other: { id: o.id, name: o.name, role: o.role, identityVerified: o.identity_status === 'approved' },
+      blocked: isBlocked(req.user.id, otherId),
+      appointment: ap ? apptView({ ...ap, client_id: c.client_id, pro_id: c.pro_id }) : null,
     });
   });
 
@@ -394,9 +470,11 @@ export function createApp({ db, config }) {
   };
   const apptView = (a) => {
     const p = db.prepare('SELECT status, amount_cents, fee_cents FROM payments WHERE appointment_id=?').get(a.id);
+    const reviewed = !!db.prepare('SELECT 1 FROM reviews WHERE appointment_id=?').get(a.id);
     return {
       id: a.id, conversationId: a.conversation_id, startsAt: a.starts_at, priceCents: a.price_cents,
-      status: a.status, payment: p ? { status: p.status, amountCents: p.amount_cents, feeCents: p.fee_cents } : null,
+      status: a.status, createdBy: a.created_by, proId: a.pro_id, clientId: a.client_id, reviewed,
+      payment: p ? { status: p.status, amountCents: p.amount_cents, feeCents: p.fee_cents } : null,
     };
   };
 
@@ -411,8 +489,20 @@ export function createApp({ db, config }) {
     const r = db.prepare(
       'INSERT INTO appointments (conversation_id,starts_at,price_cents,created_by,created_at) VALUES (?,?,?,?,?)')
       .run(c.id, startsAt, price, req.user.id, now());
-    res.status(201).json({ appointment: apptView(db.prepare('SELECT a.*, ? AS client_id, ? AS pro_id FROM appointments a WHERE id=?')
-      .get(c.client_id, c.pro_id, Number(r.lastInsertRowid))) });
+    res.status(201).json({ appointment: apptView(loadAppointment(Number(r.lastInsertRowid), req.user.id)) });
+  });
+
+  app.get('/api/appointments', requireAuth, (req, res) => {
+    const rows = db.prepare(
+      `SELECT a.*, c.client_id, c.pro_id, uc.name AS client_name, up.name AS pro_name
+       FROM appointments a JOIN conversations c ON c.id=a.conversation_id
+       JOIN users uc ON uc.id=c.client_id JOIN users up ON up.id=c.pro_id
+       WHERE c.client_id=? OR c.pro_id=? ORDER BY a.starts_at DESC LIMIT 100`).all(req.user.id, req.user.id);
+    res.json({
+      appointments: rows.map((r) => ({
+        ...apptView(r), otherName: r.client_id === req.user.id ? r.pro_name : r.client_name,
+      })),
+    });
   });
 
   app.get('/api/appointments/:id', requireAuth, (req, res) => {
@@ -481,12 +571,20 @@ export function createApp({ db, config }) {
   app.post('/api/reviews', requireAuth, requireRole('client'), (req, res) => {
     const a = loadAppointment(intId(req.body?.appointmentId), req.user.id);
     if (a.status !== 'completed') throw forbidden('Só é possível avaliar serviços concluídos.');
-    const rating = Number(req.body?.rating);
+    let criteria = '';
+    let rating = Number(req.body?.rating);
+    if (req.body?.criteria && typeof req.body.criteria === 'object') {
+      const keys = ['pontualidade', 'qualidade', 'custoBeneficio'];
+      const vals = keys.map((k) => Number(req.body.criteria[k]));
+      if (vals.some((v) => !Number.isInteger(v) || v < 1 || v > 5)) throw bad('Dê uma nota de 1 a 5 para cada critério.');
+      criteria = JSON.stringify(Object.fromEntries(keys.map((k, i) => [k, vals[i]])));
+      rating = Math.round(vals.reduce((x, y) => x + y, 0) / vals.length);
+    }
     if (!Number.isInteger(rating) || rating < 1 || rating > 5) throw bad('A nota deve ser de 1 a 5.');
     const comment = typeof req.body?.comment === 'string' ? req.body.comment.trim().slice(0, 1000) : '';
     try {
-      db.prepare('INSERT INTO reviews (appointment_id,client_id,pro_id,rating,comment,created_at) VALUES (?,?,?,?,?,?)')
-        .run(a.id, a.client_id, a.pro_id, rating, comment, now());
+      db.prepare('INSERT INTO reviews (appointment_id,client_id,pro_id,rating,comment,criteria,created_at) VALUES (?,?,?,?,?,?,?)')
+        .run(a.id, a.client_id, a.pro_id, rating, comment, criteria, now());
     } catch { throw new HttpError(409, 'Este serviço já foi avaliado.'); }
     res.status(201).json({ ok: true });
   });
@@ -559,6 +657,11 @@ export function createApp({ db, config }) {
     if (req.body?.suspend === false) db.prepare('UPDATE users SET suspended=0 WHERE id=?').run(r.reported_id);
     res.json({ ok: true });
   });
+  app.get('/api/admin/uploads/:id', requireAdmin, (req, res) => {
+    const up = db.prepare('SELECT * FROM uploads WHERE id=?').get(intId(req.params.id));
+    if (!up) throw notFound();
+    res.type(up.mime).set('Content-Disposition', 'attachment').send(fs.readFileSync(path.join(uploadDir, up.file_name)));
+  });
   app.get('/api/admin/identity', requireAdmin, (_req, res) => {
     res.json({ submissions: db.prepare(
       `SELECT s.id, s.user_id, s.doc_type, s.document_ref, s.selfie_ref, u.name FROM identity_submissions s
@@ -572,6 +675,13 @@ export function createApp({ db, config }) {
       .run(approve ? 'approved' : 'rejected', now(), s.id);
     db.prepare('UPDATE users SET identity_status=? WHERE id=?').run(approve ? 'approved' : 'rejected', s.user_id);
     res.json({ ok: true });
+  });
+  app.get('/api/admin/disputes', requireAdmin, (_req, res) => {
+    res.json({ disputes: db.prepare(
+      `SELECT a.id, a.price_cents, a.starts_at, uc.name AS client_name, up.name AS pro_name
+       FROM appointments a JOIN conversations c ON c.id=a.conversation_id
+       JOIN users uc ON uc.id=c.client_id JOIN users up ON up.id=c.pro_id
+       WHERE a.status='disputed' ORDER BY a.id`).all() });
   });
   app.post('/api/admin/payments/:appointmentId/settle', requireAdmin, (req, res) => {
     const action = req.body?.action;
@@ -587,6 +697,9 @@ export function createApp({ db, config }) {
   });
 
   app.get('/api/health', (_req, res) => res.json({ ok: true }));
+
+  // ----- site (arquivos estáticos) -----
+  if (siteDir) app.use(express.static(siteDir, { index: 'index.html', maxAge: isProd ? '1h' : 0 }));
 
   // ----- erros -----
   app.use('/api', (_req, _res, next) => next(notFound('Rota não encontrada.')));

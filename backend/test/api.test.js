@@ -1,4 +1,7 @@
 import { test, before, after } from 'node:test';
+import os from 'node:os';
+import fs from 'node:fs';
+import path from 'node:path';
 import assert from 'node:assert/strict';
 import { createApp } from '../src/app.js';
 import { openDb } from '../src/db.js';
@@ -10,7 +13,7 @@ let server, base, db;
 
 before(async () => {
   db = openDb(':memory:');
-  const app = createApp({ db, config: { dataKey: DATA_KEY, adminKey: ADMIN, echoCodes: true, rateLimitDisabled: true } });
+  const app = createApp({ db, config: { dataKey: DATA_KEY, adminKey: ADMIN, echoCodes: true, rateLimitDisabled: true, uploadDir: fs.mkdtempSync(path.join(os.tmpdir(), 'sc-up-')) } });
   await new Promise((r) => { server = app.listen(0, r); });
   base = `http://127.0.0.1:${server.address().port}`;
 });
@@ -30,7 +33,12 @@ function client() {
     let json = null; try { json = await res.json(); } catch { /* sem corpo */ }
     return { status: res.status, body: json, headers: res.headers };
   };
-  return { get: (p, h) => call('GET', p, null, h), post: (p, b, h) => call('POST', p, b ?? {}, h), del: (p, b) => call('DELETE', p, b) };
+  const upload = async (bytes, type) => {
+    const res = await fetch(base + '/api/uploads', { method: 'POST', headers: { 'content-type': type, ...(cookie ? { cookie } : {}) }, body: bytes });
+    let json = null; try { json = await res.json(); } catch { /* */ }
+    return { status: res.status, body: json };
+  };
+  return { upload, get: (p, h) => call('GET', p, null, h), post: (p, b, h) => call('POST', p, b ?? {}, h), del: (p, b) => call('DELETE', p, b) };
 }
 
 const adminH = { 'x-admin-key': ADMIN };
@@ -123,6 +131,13 @@ test('sessão: cookie HttpOnly, logout invalida, rota protegida exige login', as
   assert.equal((await c.get('/api/me')).status, 401);
 });
 
+test('/api/session responde 200 com user nulo quando ninguém está logado', async () => {
+  const r = await client().get('/api/session');
+  assert.equal(r.status, 200); assert.equal(r.body.user, null);
+  const { c } = await signup('client');
+  assert.ok((await c.get('/api/session')).body.user);
+});
+
 test('segurança básica: cabeçalhos, JSON obrigatório e origem', async () => {
   const r = await fetch(base + '/api/health');
   assert.ok(r.headers.get('x-content-type-options') === 'nosniff');
@@ -150,19 +165,50 @@ test('profissional só aparece na busca com e-mail verificado; CPF/e-mail não v
   assert.ok(!txt.includes(pro.p.cpf) && !txt.includes(pro.p.email) && !txt.includes(pro.p.phone));
 });
 
-test('identidade: profissional envia, admin aprova, selo aparece', async () => {
+const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(64, 1)]);
+
+test('upload: aceita imagem válida, recusa tipo falso, tipo estranho e anônimo', async () => {
+  const { c } = await signup('pro');
+  assert.equal((await client().upload(PNG, 'image/png')).status, 401);
+  assert.equal((await c.upload(PNG, 'image/png')).status, 201);
+  assert.equal((await c.upload(Buffer.from('<script>alert(1)</script>'.padEnd(40)), 'image/png')).status, 400); // diz ser PNG, não é
+  assert.equal((await c.upload(Buffer.from('MZ' + 'x'.repeat(40)), 'application/x-msdownload')).status, 415);
+  assert.equal((await c.upload(Buffer.alloc(6 * 1024 * 1024, 1), 'image/png')).status, 413);
+});
+
+test('identidade: profissional envia documento+selfie, admin aprova, selo aparece', async () => {
   const pro = await signup('pro', { category: 'Eletricista', city: 'Rio Claro' });
   await verifyEmail(pro.c);
   const cl = await signup('client');
-  assert.equal((await cl.c.post('/api/identity', { docType: 'rg', documentRef: 'x', selfieRef: 'y' })).status, 403);
-  assert.equal((await pro.c.post('/api/identity', { docType: 'rg', documentRef: 'doc-1', selfieRef: 'selfie-1' })).status, 201);
+  const mine = (await pro.c.upload(PNG, 'image/png')).body.uploadId;
+  const selfie = (await pro.c.upload(PNG, 'image/png')).body.uploadId;
+  assert.equal((await cl.c.post('/api/identity', { docType: 'rg', documentUploadId: mine, selfieUploadId: selfie })).status, 403);
+  // não dá para usar arquivo de outra pessoa
+  const alheio = (await cl.c.upload(PNG, 'image/png')).body.uploadId;
+  assert.equal((await pro.c.post('/api/identity', { docType: 'rg', documentUploadId: alheio, selfieUploadId: selfie })).status, 400);
+  assert.equal((await pro.c.post('/api/identity', { docType: 'rg', documentUploadId: mine, selfieUploadId: selfie })).status, 201);
   assert.equal((await client().get('/api/admin/identity')).status, 403);
   const pend = await client().get('/api/admin/identity', adminH);
-  const sub = pend.body.submissions.find((s) => s.user_id === pro.id);
+  const sub = pend.body.submissions.find((x) => x.user_id === pro.id);
   assert.ok(sub);
+  const file = await fetch(`${base}/api/admin/uploads/${sub.document_ref}`, { headers: adminH });
+  assert.equal(file.status, 200);
+  assert.equal((await fetch(`${base}/api/admin/uploads/${sub.document_ref}`)).status, 403);
   await client().post(`/api/admin/identity/${sub.id}/decide`, { approve: true }, adminH);
   const list = await client().get('/api/professionals?category=Eletricista');
   assert.equal(list.body.professionals[0].identityVerified, true);
+});
+
+test('a mesma pessoa pode ter conta de cliente e de profissional (mesmos dados), e entra em cada uma', async () => {
+  const pro = await signup('pro');
+  const asClient = { ...pro.p, role: 'client', password: 'outrasenha99' };
+  delete asClient.category; delete asClient.city; delete asClient.state; delete asClient.specialties;
+  const r = await client().post('/api/auth/register', asClient);
+  assert.equal(r.status, 201, JSON.stringify(r.body));
+  const a = await client().post('/api/auth/login', { identifier: pro.p.email, password: pro.p.password, role: 'pro' });
+  const b = await client().post('/api/auth/login', { identifier: pro.p.email, password: 'outrasenha99', role: 'client' });
+  assert.equal(a.body.user.role, 'pro'); assert.equal(b.body.user.role, 'client');
+  assert.equal((await client().post('/api/auth/login', { identifier: pro.p.email, password: 'outrasenha99', role: 'pro' })).status, 401);
 });
 
 async function bookedAppointment({ pay = true } = {}) {
@@ -193,8 +239,10 @@ test('pagamento retido: só libera quando o cliente conclui; avaliação só dep
   ap = await cl.c.get(`/api/appointments/${id}`);
   assert.equal(ap.body.appointment.payment.status, 'released');
   assert.equal((await cl.c.post('/api/reviews', { appointmentId: id, rating: 9 })).status, 400);
-  assert.equal((await cl.c.post('/api/reviews', { appointmentId: id, rating: 5, comment: 'Ótimo' })).status, 201);
+  assert.equal((await cl.c.post('/api/reviews', { appointmentId: id, criteria: { pontualidade: 5, qualidade: 4 } })).status, 400);
+  assert.equal((await cl.c.post('/api/reviews', { appointmentId: id, criteria: { pontualidade: 5, qualidade: 5, custoBeneficio: 4 }, comment: 'Ótimo' })).status, 201);
   assert.equal((await cl.c.post('/api/reviews', { appointmentId: id, rating: 4 })).status, 409);
+  assert.equal((await cl.c.get('/api/appointments')).body.appointments[0].reviewed, true);
   const revs = await client().get(`/api/professionals/${pro.id}/reviews`);
   assert.equal(revs.body.reviews.length, 1);
 });
@@ -284,4 +332,34 @@ test('LGPD: excluir conta apaga os dados pessoais', async () => {
   const row = db.prepare('SELECT name,email,phone,cpf_enc FROM users WHERE id=?').get(id);
   assert.deepEqual({ ...row }, { name: 'Conta removida', email: '', phone: '', cpf_enc: '' });
   assert.equal((await client().post('/api/auth/login', { identifier: p.email, password: p.password })).status, 401);
+});
+
+test('seed: cria o catálogo de exemplo marcado como demonstração, sem expor dados', async () => {
+  const { seed } = await import('../scripts/seed.js');
+  const appJs = path.resolve(import.meta.dirname, '../../site/app.js');
+  const n = seed(db, DATA_KEY, appJs, '');
+  assert.ok(n > 80, `esperava ~90 perfis, criou ${n}`);
+  assert.equal(seed(db, DATA_KEY, appJs, ''), 0); // idempotente
+  const list = await client().get('/api/professionals?category=Pedreiro&city=São Paulo');
+  const antonio = list.body.professionals.find((p) => p.name === 'Antônio Souza');
+  assert.equal(antonio.demo, true);
+  assert.equal(antonio.identityVerified, false);
+  assert.ok(!JSON.stringify(list.body).includes('@demo'));
+});
+
+test('profissional com vários serviços aparece em cada categoria', async () => {
+  const pro = await signup('pro', { categories: ['Pintor', 'Eletricista'], city: 'Dourado', neighborhood: 'Centro' });
+  await verifyEmail(pro.c);
+  for (const cat of ['Pintor', 'Eletricista']) {
+    const l = await client().get(`/api/professionals?category=${cat}&city=Dourado`);
+    assert.equal(l.body.professionals.length, 1);
+    assert.equal(l.body.professionals[0].neighborhood, 'Centro');
+  }
+});
+
+test('admin: lista disputas e o site serve a página de moderação', async () => {
+  const { id } = await bookedAppointment().then(async (x) => { await x.cl.c.post(`/api/appointments/${x.id}/dispute`); return x; });
+  assert.equal((await client().get('/api/admin/disputes')).status, 403);
+  const r = await client().get('/api/admin/disputes', adminH);
+  assert.ok(r.body.disputes.some((d) => d.id === id));
 });

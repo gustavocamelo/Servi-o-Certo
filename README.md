@@ -2,31 +2,48 @@
 
 Marketplace de serviços: o cliente escolhe o serviço (pedreiro, pintor, diarista, mecânico e mais de 40 categorias) e encontra profissionais autônomos por localização, avaliação e especialização.
 
-> Estado atual: **protótipo de front-end** (HTML/CSS/JS puro). Os dados são simulados no navegador; ainda não há backend, banco de dados nem pagamentos.
+> Estado atual: **site + backend funcionando em ambiente de testes**. Contas, chat, agendamento, avaliações, denúncias e verificação de identidade são reais (guardados em banco SQLite). **Pagamento, envio de e-mail/SMS e mapa ainda são simulados.**
 
-## Como abrir
-Abra `site/servicos.html` no navegador. Não precisa instalar nada.
+## Como rodar (no seu computador)
+Precisa do [Node.js](https://nodejs.org) 22.13 ou mais novo.
 
-Para testar o login de profissional: `antonio.souza@exemplo.com` / `123456` (conta fictícia de demonstração).
+```bash
+cd backend
+npm install
+cp ../.env.example .env        # abra o .env e preencha DATA_KEY e ADMIN_KEY (instruções dentro do arquivo)
+npm run seed                   # cria os ~90 profissionais de exemplo (marcados como "demonstração")
+npm run dev                    # abre em http://localhost:3000
+```
+- Site: http://localhost:3000
+- Moderação (aprovar identidades, denúncias, disputas): http://localhost:3000/admin.html (use a `ADMIN_KEY`)
+- Testes automáticos: `npm test`
 
-## O que o protótipo tem
-- Busca por serviço (sem acento), categorias em destaque, filtros e ordenação
-- Cadastro de cliente e de profissional com validação de CPF, idade mínima de 18 anos e duplicidade
-- Chat com orçamento, agendamento de dia/horário e avaliação com critérios e foto
-- Caixa de entrada do profissional, painel de suporte, termos e privacidade (modelos)
+O site **precisa** ser aberto por esse endereço (e não dando duplo clique no `index.html`), porque o login funciona por cookie seguro do servidor.
+
+## O que já funciona
+- Busca por serviço, filtros, avaliações e perfis (exemplos + profissionais que se cadastrarem de verdade)
+- Cadastro de cliente e de profissional com CPF, idade mínima (18) e duplicidade validados **no servidor**
+- Login por e-mail ou CPF, confirmação de e-mail por código, "Excluir minha conta" (LGPD)
+- Chat entre cliente e profissional (com aviso quando alguém tenta combinar/pagar por fora)
+- Agendamento: proposta → aceite → **pagamento retido** → cliente libera ao final → avaliação (só de serviço concluído)
+- Denunciar e bloquear; suspensão automática com 3 denúncias graves de pessoas diferentes
+- Verificação de identidade do profissional (documento + selfie, revisão humana, selo no perfil)
 
 ## Estrutura
 ```
-site/      protótipo do site (servicos.html)
-backend/   API (Node + SQLite) com cadastro seguro, chat, agenda, pagamento retido, denúncias
-docs/      Business Model Canvas, Value Proposition Canvas (cliente), guia de segurança do backend
+site/      index.html, styles.css, app.js (site) e admin.html (moderação)
+backend/   API Node + SQLite, testes e script de seed
+docs/      Business Model Canvas, Value Proposition Canvas (cliente), guia de segurança
 arquivo/   primeira versão do protótipo (pedreiros.html)
 ```
+Detalhes técnicos e o que ainda é simulado: [`backend/README.md`](backend/README.md).
 
 ## Próximos passos
-- Integrar Google Maps real (chave em `.env`, ver `.env.example`)
-- Construir o backend seguindo `docs/seguranca-backend.md`
-- Upload real de fotos e verificação de identidade
+- Gateway de pagamento real (com divisão automática da taxa)
+- Envio real de e-mail e SMS
+- Google Maps (chave em `.env`)
+- Upload de foto de perfil, portfólio e fotos de avaliação
+- Hospedar (ex.: Render, Railway ou Fly.io) com HTTPS e `NODE_ENV=production`
 
 ## Aviso
-Termos de uso e política de privacidade do protótipo são modelos e precisam de revisão jurídica antes do lançamento.
+Termos de uso e política de privacidade são modelos e precisam de revisão jurídica antes do lançamento.

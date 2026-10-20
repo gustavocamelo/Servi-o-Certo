@@ -1,0 +1,655 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Serviço Certo — Profissionais avaliados</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,500;0,9..144,600;0,9..144,700;1,9..144,500;1,9..144,600&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<div class="auth-overlay" id="verify-overlay">
+  <div class="auth-modal">
+    <div class="auth-modal-head">
+      <div>
+        <h3>Confirme seu e-mail</h3>
+        <p id="verify-sub">Enviamos um código de 6 dígitos para o seu e-mail. Ele vale por 10 minutos.</p>
+      </div>
+      <button class="drawer-close" id="verify-close" aria-label="Fechar">✕</button>
+    </div>
+    <div class="dev-code" id="verify-dev" style="display:none;"></div>
+    <div class="field">
+      <label>Código</label>
+      <input type="text" id="verify-code" inputmode="numeric" maxlength="6" placeholder="000000" autocomplete="one-time-code">
+      <div class="field-error" id="err-verify-code"></div>
+    </div>
+    <button class="btn btn-primary drawer-submit" id="btn-verify-confirm" type="button">Confirmar</button>
+    <button class="btn-link" id="btn-verify-resend" type="button" style="margin-top:10px;">Enviar um novo código</button>
+  </div>
+</div>
+
+<div class="auth-overlay" id="report-overlay">
+  <div class="auth-modal">
+    <div class="auth-modal-head">
+      <div>
+        <h3 id="report-title">Denunciar</h3>
+        <p>Nossa equipe analisa cada denúncia. Você também deixa de receber mensagens dessa pessoa.</p>
+      </div>
+      <button class="drawer-close" id="report-close" aria-label="Fechar">✕</button>
+    </div>
+    <div class="field">
+      <label>Motivo</label>
+      <select id="report-reason">
+        <option value="harassment">Assédio ou comportamento ofensivo</option>
+        <option value="fraud">Golpe ou fraude</option>
+        <option value="discrimination">Discriminação</option>
+        <option value="unsafe">Me senti em risco</option>
+        <option value="off_platform">Quer combinar ou pagar fora da plataforma</option>
+        <option value="other">Outro</option>
+      </select>
+    </div>
+    <div class="field">
+      <label>O que aconteceu? (opcional)</label>
+      <textarea id="report-details" maxlength="1000" placeholder="Conte com detalhes pra nos ajudar."></textarea>
+    </div>
+    <div class="field-error" id="err-report"></div>
+    <button class="btn btn-primary drawer-submit" id="btn-report-send" type="button">Enviar denúncia</button>
+  </div>
+</div>
+
+<div class="auth-overlay" id="delete-overlay">
+  <div class="auth-modal">
+    <div class="auth-modal-head">
+      <div>
+        <h3>Excluir minha conta</h3>
+        <p>Seus dados pessoais (nome, CPF, e-mail, telefone) serão apagados. Isso não pode ser desfeito.</p>
+      </div>
+      <button class="drawer-close" id="delete-close" aria-label="Fechar">✕</button>
+    </div>
+    <div class="field">
+      <label>Confirme sua senha</label>
+      <input type="password" id="delete-senha" autocomplete="current-password">
+      <div class="field-error" id="err-delete"></div>
+    </div>
+    <button class="btn btn-danger drawer-submit" id="btn-delete-confirm" type="button">Excluir definitivamente</button>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+
+<div class="auth-overlay" id="auth-overlay">
+  <div class="auth-modal" id="auth-modal">
+
+    <div id="auth-form-wrap">
+      <div class="auth-modal-head">
+        <div>
+          <h3 id="auth-title">Entrar na sua conta</h3>
+          <p id="auth-sub">Entre pra contratar profissionais e acompanhar seus agendamentos.</p>
+        </div>
+        <button class="drawer-close" id="auth-close" aria-label="Fechar">✕</button>
+      </div>
+
+      <div class="auth-tabs">
+        <button class="auth-tab active" id="tab-login" type="button">Entrar</button>
+        <button class="auth-tab" id="tab-signup" type="button">Criar conta</button>
+      </div>
+
+      <div id="auth-login-pane">
+        <div class="field">
+          <label>E-mail ou CPF <span class="req">*</span></label>
+          <input type="text" id="l-id" placeholder="seuemail@exemplo.com ou 000.000.000-00" autocomplete="username">
+          <div class="field-error" id="err-l-id"></div>
+        </div>
+        <div class="field">
+          <label>Senha <span class="req">*</span></label>
+          <input type="password" id="l-senha" placeholder="Sua senha" autocomplete="current-password">
+          <div class="field-error" id="err-l-senha"></div>
+        </div>
+        <button class="btn btn-primary drawer-submit" id="btn-login" type="button">Entrar</button>
+      </div>
+
+      <div id="auth-signup-pane" style="display:none;">
+        <div class="field">
+          <label>Nome completo <span class="req">*</span></label>
+          <input type="text" id="c-nome" placeholder="Seu nome completo" autocomplete="name">
+          <div class="field-error" id="err-c-nome"></div>
+        </div>
+        <div class="field-row">
+          <div class="field">
+            <label>CPF <span class="req">*</span></label>
+            <input type="text" id="c-cpf" placeholder="000.000.000-00" maxlength="14">
+            <div class="field-error" id="err-c-cpf"></div>
+          </div>
+          <div class="field">
+            <label>Nascimento <span class="req">*</span></label>
+            <input type="date" id="c-nasc">
+            <div class="field-error" id="err-c-nasc"></div>
+          </div>
+        </div>
+        <div class="field">
+          <label>E-mail <span class="req">*</span></label>
+          <input type="email" id="c-email" placeholder="seuemail@exemplo.com" autocomplete="email">
+          <div class="field-error" id="err-c-email"></div>
+        </div>
+        <div class="field">
+          <label>WhatsApp <span class="req">*</span></label>
+          <input type="text" id="c-tel" placeholder="(11) 90000-0000" autocomplete="tel">
+          <div class="field-error" id="err-c-tel"></div>
+        </div>
+        <div class="field">
+          <label>Senha <span class="req">*</span></label>
+          <input type="password" id="c-senha" placeholder="Mínimo 8 caracteres, com letras e números" autocomplete="new-password">
+          <div class="field-error" id="err-c-senha"></div>
+        </div>
+        <button class="btn btn-primary drawer-submit" id="btn-create-account" type="button">Criar conta</button>
+      </div>
+    </div>
+
+    <div class="auth-success" id="auth-success" style="display:none;">
+      <div class="success-icon">✅</div>
+      <h3 id="auth-success-title">Conta criada!</h3>
+      <p class="form-sub" style="margin-top:10px;" id="auth-success-sub">Agora você já pode contratar profissionais pelo site.</p>
+    </div>
+
+  </div>
+</div>
+
+<div class="drawer-overlay" id="drawer-overlay"></div>
+<aside class="drawer" id="drawer">
+  <div class="drawer-head">
+    <div>
+      <h3>Fale com a gente</h3>
+      <p>Dúvidas, críticas, sugestões ou problemas — a equipe de suporte responde por aqui.</p>
+    </div>
+    <button class="drawer-close" id="drawer-close" aria-label="Fechar">✕</button>
+  </div>
+  <div class="drawer-body">
+
+    <div id="drawer-form-wrap">
+      <div class="contact-quick">
+        <a href="https://wa.me/5511900000000" target="_blank" rel="noopener">
+          <span class="ic">💬</span> WhatsApp do suporte
+        </a>
+        <a href="mailto:suporte@servicocerto.com.br">
+          <span class="ic">✉️</span> suporte@servicocerto.com.br
+        </a>
+      </div>
+
+      <div class="drawer-divider">ou envie uma mensagem</div>
+
+      <div class="field">
+        <label>Nome</label>
+        <input type="text" id="s-nome" placeholder="Seu nome">
+      </div>
+      <div class="field">
+        <label>E-mail</label>
+        <input type="email" id="s-email" placeholder="seuemail@exemplo.com">
+      </div>
+      <div class="field">
+        <label>Assunto</label>
+        <select id="s-tipo">
+          <option>Dúvida</option>
+          <option>Crítica</option>
+          <option>Sugestão</option>
+          <option>Problema técnico</option>
+          <option>Outro</option>
+        </select>
+      </div>
+      <div class="field">
+        <label>Mensagem</label>
+        <textarea id="s-msg" placeholder="Conte com detalhes o que você precisa..."></textarea>
+        <div class="field-error" id="err-s-msg"></div>
+      </div>
+      <button class="btn btn-primary drawer-submit" id="btn-send-support">Enviar mensagem</button>
+    </div>
+
+    <div class="drawer-success" id="drawer-success" style="display:none;">
+      <div class="success-icon">✅</div>
+      <h3>Mensagem enviada!</h3>
+      <p class="form-sub" style="margin-top:10px;">Nosso suporte costuma responder em até 1 dia útil pelo e-mail informado.</p>
+    </div>
+
+  </div>
+</aside>
+
+<nav id="topbar">
+  <button class="topbar-brand" id="topbar-brand">Serviço <em>Certo</em></button>
+
+  <div class="topbar-search">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+    <input type="text" id="topbar-search-input" placeholder="Buscar serviço... ex: pintor, eletricista">
+  </div>
+
+  <div class="topbar-actions">
+    <div class="account-wrap">
+      <button class="account-btn" id="btn-account">
+        <span class="ic">👤</span> <span id="account-btn-label">Entrar</span>
+      </button>
+      <div class="account-menu" id="account-menu">
+        <button id="link-my-services">📋 Meus serviços</button>
+        <button id="link-pro-inbox" style="display:none;">💬 Minhas conversas</button>
+        <button id="link-logout">🚪 Sair</button>
+        <button id="link-delete-account" class="danger">🗑️ Excluir minha conta</button>
+      </div>
+    </div>
+    <button class="menu-btn" id="btn-menu" aria-label="Abrir menu de suporte">
+      <span></span><span></span><span></span>
+    </button>
+  </div>
+</nav>
+
+<div class="verify-banner" id="verify-banner" style="display:none;">
+  <span id="verify-banner-text">Confirme seu e-mail para liberar todos os recursos.</span>
+  <button class="btn btn-ghost" id="btn-verify-open" type="button">Confirmar agora</button>
+</div>
+
+<header id="hero-header">
+  <div class="hero-compact">
+    <h1>Encontre profissionais de confiança pra qualquer serviço.</h1>
+    <p class="sub">Pintor, pedreiro, diarista, mecânico e muito mais — avaliados por quem já contratou.</p>
+    <div class="hero-cta">
+      <button class="btn btn-ghost" id="btn-signup">Sou profissional, quero anunciar</button>
+      <a href="#" class="hero-pro-link" id="btn-pro-area">Já é profissional cadastrado? Acesse suas conversas</a>
+    </div>
+  </div>
+</header>
+
+<main>
+
+  <!-- STEP 1: escolha da categoria -->
+  <section id="step-categories">
+    <div class="step-head">
+      <h2>Qual serviço você precisa?</h2>
+      <p>Escolha uma categoria abaixo ou use a busca no topo da página.</p>
+    </div>
+    <p class="cat-hint" id="cat-hint"></p>
+    <div class="cat-grid" id="cat-grid"></div>
+  </section>
+
+  <!-- STEP 2: listagem filtrada -->
+  <section id="step-listing">
+    <button class="btn-link" id="btn-back">← Trocar de serviço</button>
+
+    <div class="listing-head" style="margin-top:16px;">
+      <span class="cat-icon-sm" id="listing-icon"></span>
+      <h2 id="listing-title"></h2>
+    </div>
+
+    <div class="filters">
+      <div class="filter-row">
+        <input type="text" id="search-loc" placeholder="Bairro ou cidade...">
+        <input type="text" id="search-name" placeholder="Nome do profissional...">
+        <select id="min-rating">
+          <option value="0">Qualquer avaliação</option>
+          <option value="4.5">4.5+ estrelas</option>
+          <option value="4">4.0+ estrelas</option>
+          <option value="3.5">3.5+ estrelas</option>
+        </select>
+        <select id="sort-by">
+          <option value="relevance">Mais relevantes</option>
+          <option value="rating">Mais bem avaliados</option>
+          <option value="price">Menor preço</option>
+          <option value="distance">Mais próximos</option>
+        </select>
+      </div>
+      <div class="chip-row" id="chip-row"></div>
+    </div>
+
+    <div class="section-head">
+      <h2 style="font-size:20px;">Profissionais encontrados</h2>
+      <div style="display:flex; align-items:center; gap:14px;">
+        <button class="btn-link" id="btn-toggle-map">🗺️ Ver no mapa</button>
+        <span class="count mono" id="count"></span>
+      </div>
+    </div>
+
+    <div class="map-mock-wrap" id="map-mock-wrap" style="display:none;">
+      <div class="map-mock" id="map-mock"></div>
+      <div class="map-mock-caption">Mapa ilustrativo — as posições dos pins são aproximadas e não usam dados reais de geolocalização. Pra um mapa de verdade, é preciso integrar a Google Maps API (veja como no chat).</div>
+    </div>
+
+    <div class="grid" id="grid"></div>
+  </section>
+
+  <!-- STEP 3: cadastro de profissional -->
+  <section id="step-signup">
+    <button class="btn-link" id="btn-signup-back">← Voltar para o início</button>
+
+    <div class="progress-label" id="progress-label">Etapa 1 de 4 · Dados pessoais</div>
+    <div class="progress">
+      <div class="dot done" data-step="1"></div>
+      <div class="dot" data-step="2"></div>
+      <div class="dot" data-step="3"></div>
+      <div class="dot" data-step="4"></div>
+    </div>
+
+    <!-- Etapa 1: dados pessoais -->
+    <div class="form-card signup-step" id="signup-step-1">
+      <h3>Vamos criar seu cadastro</h3>
+      <p class="form-sub">Precisamos confirmar quem você é antes de publicar seu perfil.</p>
+
+      <div class="photo-upload-row">
+        <div class="photo-preview" id="f-foto-preview">📷</div>
+        <div>
+          <label class="photo-upload-btn" for="f-foto">Adicionar foto de perfil</label>
+          <input type="file" id="f-foto" accept="image/*" style="display:none;">
+          <div class="field-hint">Prévia local por enquanto: a foto de perfil ainda não é enviada ao servidor.</div>
+        </div>
+      </div>
+
+      <div class="field">
+        <label>Nome completo <span class="req">*</span></label>
+        <input type="text" id="f-nome" placeholder="Como está no seu documento">
+        <div class="field-error" id="err-nome"></div>
+      </div>
+      <div class="field-row">
+        <div class="field">
+          <label>CPF <span class="req">*</span></label>
+          <input type="text" id="f-cpf" placeholder="000.000.000-00" maxlength="14">
+          <div class="field-error" id="err-cpf"></div>
+        </div>
+        <div class="field">
+          <label>Data de nascimento <span class="req">*</span></label>
+          <input type="date" id="f-nasc">
+          <div class="field-error" id="err-nasc"></div>
+        </div>
+      </div>
+      <div class="field-row">
+        <div class="field">
+          <label>E-mail <span class="req">*</span></label>
+          <input type="email" id="f-email" placeholder="seuemail@exemplo.com">
+          <div class="field-error" id="err-email"></div>
+        </div>
+        <div class="field">
+          <label>WhatsApp <span class="req">*</span></label>
+          <input type="text" id="f-tel" placeholder="(11) 90000-0000">
+          <div class="field-error" id="err-tel"></div>
+        </div>
+      </div>
+      <div class="field">
+        <label>Crie uma senha <span class="req">*</span></label>
+        <input type="password" id="f-senha" placeholder="Mínimo 8 caracteres, com letras e números" autocomplete="new-password">
+        <div class="field-error" id="err-senha"></div>
+      </div>
+      <div class="field-hint">Seus dados pessoais não aparecem no seu perfil público — só CPF e nascimento servem pra confirmar identidade. É preciso ter 18 anos ou mais pra se cadastrar. A senha é o que você vai usar pra acessar suas conversas depois.</div>
+    </div>
+
+    <!-- Etapa 2: serviços oferecidos -->
+    <div class="form-card signup-step" id="signup-step-2" style="display:none;">
+      <h3>Quais serviços você oferece?</h3>
+      <p class="form-sub">Selecione uma ou mais categorias e depois as especialidades dentro delas.</p>
+
+      <div class="check-grid" id="signup-cat-grid"></div>
+      <div id="signup-spec-area"></div>
+    </div>
+
+    <!-- Etapa 3: localização -->
+    <div class="form-card signup-step" id="signup-step-3" style="display:none;">
+      <h3>Onde você atende?</h3>
+      <p class="form-sub">Isso ajuda os clientes da sua região a te encontrar primeiro.</p>
+
+      <div class="field-row">
+        <div class="field">
+          <label>Cidade <span class="req">*</span></label>
+          <input type="text" id="f-cidade" placeholder="Ex: São Paulo">
+        </div>
+        <div class="field">
+          <label>Bairro <span class="req">*</span></label>
+          <input type="text" id="f-bairro" placeholder="Ex: Vila Mariana">
+        </div>
+      </div>
+      <div class="field-row">
+        <div class="field">
+          <label>CEP</label>
+          <input type="text" id="f-cep" placeholder="00000-000">
+        </div>
+        <div class="field">
+          <label>Raio de atendimento</label>
+          <select id="f-raio">
+            <option>Até 5 km</option>
+            <option>Até 10 km</option>
+            <option>Até 20 km</option>
+            <option>Cidade inteira</option>
+          </select>
+        </div>
+      </div>
+    </div>
+
+    <!-- Etapa 4: revisão -->
+    <div class="form-card signup-step" id="signup-step-4" style="display:none;">
+      <h3>Revise seu cadastro</h3>
+      <p class="form-sub">Confira se está tudo certo antes de enviar.</p>
+      <div id="review-content"></div>
+    </div>
+
+    <!-- Etapa 5: sucesso -->
+    <div class="form-card signup-step" id="signup-step-5" style="display:none;">
+      <div class="success-box">
+        <div class="success-icon">✅</div>
+        <h3>Cadastro criado!</h3>
+        <p class="form-sub" style="margin-top:10px;">Falta pouco pra aparecer na busca: <strong>confirme seu e-mail</strong> (use o aviso no topo da página). Depois, na Área do profissional, envie seu documento e uma selfie pra ganhar o selo <strong>Identidade verificada</strong>.</p>
+      </div>
+
+      <div class="also-client-box" id="also-client-box">
+        <div class="drawer-divider">quer também ser cliente?</div>
+        <p class="form-sub" style="margin-top:0;">Use os mesmos dados pra criar uma conta de cliente e contratar outros profissionais. Ao criar, você passa a navegar como cliente; pra voltar ao perfil de profissional, use "Já é profissional cadastrado?" na página inicial.</p>
+        <div class="field">
+          <label>Crie uma senha pra essa conta <span class="req">*</span></label>
+          <input type="password" id="also-client-senha" placeholder="Mínimo 8 caracteres, com letras e números" autocomplete="new-password">
+          <div class="field-error" id="err-also-client-senha"></div>
+        </div>
+        <button class="btn btn-primary drawer-submit" id="btn-also-client">Criar também conta de cliente</button>
+      </div>
+
+      <div class="also-client-done" id="also-client-done" style="display:none;">
+        <div class="success-box">
+          <div class="success-icon">🎉</div>
+          <h3>Conta de cliente criada!</h3>
+          <p class="form-sub" style="margin-top:10px;">Agora você pode contratar outros profissionais usando a mesma conta.</p>
+        </div>
+      </div>
+
+      <button class="btn btn-ghost" id="btn-signup-done" style="width:100%; margin-top:20px;">Voltar para o início</button>
+    </div>
+
+    <div class="form-nav" id="form-nav">
+      <button class="btn-link" id="btn-prev">← Voltar</button>
+      <button class="btn btn-primary" id="btn-next">Continuar</button>
+    </div>
+  </section>
+
+  <!-- STEP 4: conversa e agendamento com o profissional -->
+  <section id="step-chat" style="display:none;">
+    <button class="btn-link" id="btn-chat-back">← Voltar para os resultados</button>
+
+    <div class="chat-wrap">
+      <div class="chat-header">
+        <div class="avatar" id="chat-avatar"></div>
+        <div class="who">
+          <div class="name" id="chat-name"></div>
+          <div class="role" id="chat-role"></div>
+          <div class="loc" id="chat-loc"></div>
+        </div>
+        <div class="chat-header-actions">
+          <button class="btn btn-ghost" id="btn-ask-quote">💬 Pedir orçamento</button>
+          <button class="btn btn-primary" id="btn-open-schedule">📅 Agendar serviço</button>
+        </div>
+      </div>
+
+      <div class="safety-row">
+        <span class="safety-note">🛡️ Combine e pague sempre por aqui: pagamentos por fora não têm proteção.</span>
+        <button class="btn-link" id="btn-chat-report" type="button">🚩 Denunciar</button>
+        <button class="btn-link" id="btn-chat-block" type="button">⛔ Bloquear</button>
+      </div>
+
+      <div class="portfolio-strip" id="portfolio-strip">
+        <div class="portfolio-label">Trabalhos anteriores</div>
+        <div class="portfolio-thumbs">
+          <div class="portfolio-thumb"></div>
+          <div class="portfolio-thumb"></div>
+          <div class="portfolio-thumb"></div>
+          <div class="portfolio-thumb"></div>
+        </div>
+      </div>
+
+      <div class="schedule-card" id="schedule-card" style="display:none;">
+        <h4>Agendar serviço</h4>
+        <div class="field">
+          <label>Valor combinado (R$)</label>
+          <input type="number" id="s-valor" min="10" max="100000" step="1" placeholder="Ex: 150">
+        </div>
+        <div class="field-row">
+          <div class="field">
+            <label>Data</label>
+            <input type="date" id="s-data">
+          </div>
+          <div class="field">
+            <label>Horário</label>
+            <select id="s-hora">
+              <option value="">Selecione...</option>
+              <option>08:00</option><option>09:00</option><option>10:00</option>
+              <option>11:00</option><option>13:00</option><option>14:00</option>
+              <option>15:00</option><option>16:00</option><option>17:00</option>
+            </select>
+          </div>
+        </div>
+        <div class="field-error" id="err-schedule"></div>
+        <div class="schedule-actions">
+          <button class="btn-link" id="btn-cancel-schedule">Cancelar</button>
+          <button class="btn btn-primary" id="btn-confirm-schedule">Confirmar agendamento</button>
+        </div>
+      </div>
+
+      <div class="appt-panel" id="appt-panel" style="display:none;"></div>
+
+      <div class="review-prompt" id="review-prompt" style="display:none;">
+        <div>
+          <strong>Serviço concluído</strong>
+          <p>Conte como foi: sua avaliação ajuda outras pessoas.</p>
+        </div>
+        <button class="btn btn-ghost" id="btn-open-review" type="button">Avaliar serviço</button>
+      </div>
+
+      <div class="review-form" id="review-form" style="display:none;">
+        <h4>Como foi o serviço?</h4>
+        <div class="review-criteria" id="review-criteria"></div>
+        <div class="field">
+          <label>Comentário (opcional)</label>
+          <textarea id="review-comment" placeholder="Conte como foi sua experiência..."></textarea>
+        </div>
+        <button class="btn btn-primary drawer-submit" id="btn-submit-review">Enviar avaliação</button>
+      </div>
+
+      <div class="chat-box" id="chat-box"></div>
+
+      <div class="chat-input-row">
+        <input type="text" id="chat-input" placeholder="Escreva uma mensagem...">
+        <button class="btn btn-primary" id="btn-chat-send">Enviar</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- STEP 5: área do profissional (caixa de entrada de conversas) -->
+  <section id="step-pro-inbox" style="display:none;">
+    <button class="btn-link" id="btn-pro-back">← Voltar para o início</button>
+
+    <!-- Sub-tela 1: login do profissional -->
+    <div class="form-card" id="pro-login-view" style="margin-top:16px;">
+      <h3>Área do profissional</h3>
+      <p class="form-sub">Entre com o e-mail ou CPF cadastrado e a senha que você criou no cadastro pra ver suas conversas.</p>
+      <div class="field">
+        <label>E-mail ou CPF <span class="req">*</span></label>
+        <input type="text" id="pro-login-id" placeholder="seuemail@exemplo.com ou 000.000.000-00">
+        <div class="field-error" id="err-pro-login-id"></div>
+      </div>
+      <div class="field">
+        <label>Senha <span class="req">*</span></label>
+        <input type="password" id="pro-login-senha" placeholder="Sua senha">
+        <div class="field-error" id="err-pro-login-senha"></div>
+      </div>
+      <button class="btn btn-primary drawer-submit" id="btn-pro-login">Entrar</button>
+      <p class="field-hint" style="margin-top:14px;">Ainda não tem cadastro de profissional? <a href="#" id="link-go-signup" style="color:var(--primary); font-weight:600;">Cadastre-se aqui</a>.</p>
+    </div>
+
+    <!-- Sub-tela 2: caixa de entrada -->
+    <div class="chat-wrap" id="pro-inbox-view" style="display:none; margin-top:16px;">
+      <div class="chat-header">
+        <div class="avatar" id="pro-inbox-avatar"></div>
+        <div class="who">
+          <div class="name" id="pro-inbox-name"></div>
+          <div class="role" id="pro-inbox-role"></div>
+        </div>
+        <span class="unread-badge" id="inbox-unread-badge" style="display:none;"></span>
+        <button class="btn-link" id="btn-pro-switch">Sair</button>
+      </div>
+
+      <div class="identity-box" id="identity-box"></div>
+
+      <div class="portfolio-manage">
+        <div class="portfolio-label">Meu portfólio (prévia local, ainda não é enviado ao servidor)</div>
+        <div class="portfolio-thumbs" id="portfolio-manage-thumbs"></div>
+        <label class="photo-upload-btn small" for="portfolio-upload">+ Adicionar foto de trabalho</label>
+        <input type="file" id="portfolio-upload" accept="image/*" style="display:none;">
+      </div>
+
+      <div class="inbox-list" id="inbox-list"></div>
+    </div>
+
+    <!-- Sub-tela 3: conversa aberta (visão do profissional) -->
+    <div class="chat-wrap" id="pro-thread-view" style="display:none; margin-top:16px;">
+      <div class="chat-header">
+        <button class="btn-link" id="btn-pro-thread-back" style="margin-right:4px;">←</button>
+        <div class="avatar" id="pro-thread-avatar"></div>
+        <div class="who">
+          <div class="name" id="pro-thread-name"></div>
+          <div class="role">Cliente</div>
+        </div>
+        <button class="btn-link" id="btn-pro-report" type="button">🚩 Denunciar</button>
+        <button class="btn-link" id="btn-pro-block" type="button">⛔ Bloquear</button>
+      </div>
+      <div class="appt-panel" id="pro-appt-panel" style="display:none;"></div>
+      <div class="chat-box" id="pro-thread-box"></div>
+      <div class="chat-input-row">
+        <input type="text" id="pro-thread-input" placeholder="Escreva uma resposta...">
+        <button class="btn btn-primary" id="btn-pro-thread-send">Enviar</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- STEP 6: meus serviços (histórico do cliente) -->
+  <section id="step-my-services" style="display:none;">
+    <button class="btn-link" id="btn-my-services-back">← Voltar para o início</button>
+    <div class="step-head" style="margin-top:16px;">
+      <h2>Meus serviços</h2>
+      <p>Acompanhe os agendamentos que você fez com profissionais do site.</p>
+    </div>
+    <div class="my-services-list" id="my-services-list"></div>
+  </section>
+
+  <!-- STEP 7: termos de uso e política de privacidade -->
+  <section id="step-legal" style="display:none;">
+    <button class="btn-link" id="btn-legal-back">← Voltar para o início</button>
+    <div class="legal-tabs">
+      <button class="legal-tab active" data-doc="terms">Termos de uso</button>
+      <button class="legal-tab" data-doc="privacy">Política de Privacidade</button>
+    </div>
+    <div class="legal-content form-card" id="legal-content"></div>
+  </section>
+
+</main>
+
+<footer>
+  Ambiente de testes · perfis marcados como "demonstração" são exemplos · pagamentos simulados, nenhum dinheiro é movimentado.
+  <div class="footer-links">
+    <a href="#" id="footer-terms">Termos de uso</a>
+    <a href="#" id="footer-privacy">Política de Privacidade</a>
+  </div>
+</footer>
+
+<script src="app.js"></script>
+
+</body>
+</html>

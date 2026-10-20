@@ -9,9 +9,9 @@ export function openDb(path = ':memory:') {
     role TEXT NOT NULL CHECK (role IN ('client','pro')),
     name TEXT NOT NULL,
     email TEXT NOT NULL,
-    email_idx TEXT NOT NULL UNIQUE,
+    email_idx TEXT NOT NULL,
     phone TEXT NOT NULL,
-    phone_idx TEXT NOT NULL UNIQUE,
+    phone_idx TEXT NOT NULL,
     cpf_enc TEXT NOT NULL,
     cpf_idx TEXT NOT NULL,
     birth_date TEXT NOT NULL,
@@ -24,8 +24,10 @@ export function openDb(path = ':memory:') {
     locked_until INTEGER NOT NULL DEFAULT 0,
     created_at INTEGER NOT NULL
   );
-  -- o mesmo CPF pode ter uma conta de cliente e uma de profissional, mas não duas do mesmo tipo
+  -- a mesma pessoa pode ter uma conta de cliente e uma de profissional, mas não duas do mesmo tipo
   CREATE UNIQUE INDEX IF NOT EXISTS users_cpf_role ON users(cpf_idx, role);
+  CREATE UNIQUE INDEX IF NOT EXISTS users_email_role ON users(email_idx, role);
+  CREATE UNIQUE INDEX IF NOT EXISTS users_phone_role ON users(phone_idx, role);
 
   CREATE TABLE IF NOT EXISTS pro_profiles (
     user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
@@ -33,7 +35,14 @@ export function openDb(path = ':memory:') {
     specialties TEXT NOT NULL DEFAULT '',
     city TEXT NOT NULL,
     state TEXT NOT NULL DEFAULT '',
+    neighborhood TEXT NOT NULL DEFAULT '',
     bio TEXT NOT NULL DEFAULT ''
+  );
+
+  CREATE TABLE IF NOT EXISTS pro_categories (
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    category TEXT NOT NULL,
+    PRIMARY KEY (user_id, category)
   );
 
   CREATE TABLE IF NOT EXISTS sessions (
@@ -50,6 +59,15 @@ export function openDb(path = ':memory:') {
     expires_at INTEGER NOT NULL,
     attempts INTEGER NOT NULL DEFAULT 0,
     used INTEGER NOT NULL DEFAULT 0
+  );
+
+  CREATE TABLE IF NOT EXISTS uploads (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    mime TEXT NOT NULL,
+    file_name TEXT NOT NULL,
+    size INTEGER NOT NULL,
+    created_at INTEGER NOT NULL
   );
 
   CREATE TABLE IF NOT EXISTS identity_submissions (
@@ -109,6 +127,7 @@ export function openDb(path = ':memory:') {
     pro_id INTEGER NOT NULL REFERENCES users(id),
     rating INTEGER NOT NULL CHECK (rating BETWEEN 1 AND 5),
     comment TEXT NOT NULL DEFAULT '',
+    criteria TEXT NOT NULL DEFAULT '',
     created_at INTEGER NOT NULL
   );
 

@@ -1,6 +1,9 @@
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { createApp } from './app.js';
 import { openDb } from './db.js';
 
+const here = path.dirname(fileURLToPath(import.meta.url));
 const isProd = process.env.NODE_ENV === 'production';
 const dataKey = process.env.DATA_KEY;
 if (!dataKey || dataKey.length !== 64) {
@@ -16,6 +19,8 @@ const app = createApp({
     isProd,
     adminKey: process.env.ADMIN_KEY || '',
     allowedOrigin: process.env.ALLOWED_ORIGIN || '',
+    uploadDir: process.env.UPLOAD_DIR || './data/uploads',
+    siteDir: process.env.SITE_DIR || path.resolve(here, '../../site'),
     // Só em desenvolvimento: devolve o código de verificação na resposta (não há SMS/e-mail real ainda)
     echoCodes: !isProd && process.env.DEV_ECHO_CODES === '1',
     deliver: (channel, to, code) => {
