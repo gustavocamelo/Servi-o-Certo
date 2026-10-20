@@ -22,6 +22,7 @@ export function openDb(path = ':memory:') {
     suspended INTEGER NOT NULL DEFAULT 0,
     failed_logins INTEGER NOT NULL DEFAULT 0,
     locked_until INTEGER NOT NULL DEFAULT 0,
+    avatar_upload_id INTEGER,
     created_at INTEGER NOT NULL
   );
   -- a mesma pessoa pode ter uma conta de cliente e uma de profissional, mas não duas do mesmo tipo
@@ -67,6 +68,14 @@ export function openDb(path = ':memory:') {
     mime TEXT NOT NULL,
     file_name TEXT NOT NULL,
     size INTEGER NOT NULL,
+    kind TEXT NOT NULL DEFAULT 'private',
+    created_at INTEGER NOT NULL
+  );
+
+  CREATE TABLE IF NOT EXISTS pro_photos (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    upload_id INTEGER NOT NULL REFERENCES uploads(id) ON DELETE CASCADE,
     created_at INTEGER NOT NULL
   );
 
@@ -128,6 +137,7 @@ export function openDb(path = ':memory:') {
     rating INTEGER NOT NULL CHECK (rating BETWEEN 1 AND 5),
     comment TEXT NOT NULL DEFAULT '',
     criteria TEXT NOT NULL DEFAULT '',
+    photo_upload_id INTEGER,
     created_at INTEGER NOT NULL
   );
 
@@ -156,5 +166,11 @@ export function openDb(path = ':memory:') {
     created_at INTEGER NOT NULL
   );
   `);
+  // bancos criados antes destas colunas existirem
+  for (const sql of [
+    "ALTER TABLE uploads ADD COLUMN kind TEXT NOT NULL DEFAULT 'private'",
+    'ALTER TABLE users ADD COLUMN avatar_upload_id INTEGER',
+    'ALTER TABLE reviews ADD COLUMN photo_upload_id INTEGER',
+  ]) { try { db.exec(sql); } catch { /* coluna já existe */ } }
   return db;
 }

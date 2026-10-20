@@ -43,10 +43,10 @@ const API = {
   get(path){ return API.call("GET", path); },
   post(path, body){ return API.call("POST", path, body ?? {}); },
   del(path, body){ return API.call("DELETE", path, body); },
-  async upload(file){
+  async upload(file, kind){
     let res;
     try{
-      res = await fetch("/api/uploads", { method:"POST", headers:{ "content-type": file.type }, body: file, credentials:"same-origin" });
+      res = await fetch("/api/uploads" + (kind ? "?kind=" + encodeURIComponent(kind) : ""), { method:"POST", headers:{ "content-type": file.type }, body: file, credentials:"same-origin" });
     }catch(_){ throw new ApiError(0, "Não consegui falar com o servidor."); }
     let data = null; try{ data = await res.json(); }catch(_){ /* */ }
     if(!res.ok) throw new ApiError(res.status, (data && data.error) || "Não foi possível enviar o arquivo.");
@@ -97,7 +97,7 @@ const categories = [
     ]
   },
   {
-    id:"eletricista", icon:"💡", name:"Eletricista",
+    id:"eletricista", icon:"💡", name:"Eletricista", featured:true,
     specialties:["Residencial","Predial","Quadro de energia","Automação"],
     pros:[
       {name:"Sérgio Barbosa", role:"Eletricista residencial", loc:"Vila Mariana, São Paulo", tags:["Residencial"], rating:4.8, reviews:120, price:"R$ 100", unit:"/hora", review:"Resolveu um curto que dava choque na tomada da cozinha."},
@@ -105,7 +105,7 @@ const categories = [
     ]
   },
   {
-    id:"jardineiro", icon:"🌱", name:"Jardineiro",
+    id:"jardineiro", icon:"🌱", name:"Jardineiro", featured:true,
     specialties:["Manutenção","Paisagismo","Poda de árvores","Grama sintética"],
     pros:[
       {name:"Osvaldo Martins", role:"Manutenção de jardim", loc:"Morumbi, São Paulo", tags:["Manutenção","Poda de árvores"], rating:4.7, reviews:59, price:"R$ 90", unit:"/dia", review:"Deixa o jardim impecável, vem toda quinzena."},
@@ -113,7 +113,7 @@ const categories = [
     ]
   },
   {
-    id:"encanador", icon:"🚰", name:"Encanador",
+    id:"encanador", icon:"🚰", name:"Encanador", featured:true,
     specialties:["Vazamentos","Instalação hidráulica","Caixa d'água","Desentupimento"],
     pros:[
       {name:"Luiz Fernando", role:"Encanador geral", loc:"Vila Prudente, São Paulo", tags:["Vazamentos","Desentupimento"], rating:4.7, reviews:101, price:"R$ 110", unit:"/hora", review:"Achou o vazamento escondido na parede rapidinho."},
@@ -319,7 +319,7 @@ const categories = [
     ]
   },
   {
-    id:"marido-aluguel", icon:"🧰", name:"Marido de aluguel",
+    id:"marido-aluguel", icon:"🧰", name:"Marido de aluguel", featured:true,
     specialties:["Pequenos reparos","Montagem de móveis","Instalação de prateleiras e cortinas","Manutenção geral"],
     pros:[
       {name:"Nivaldo Cardoso", role:"Reparos e manutenção geral", loc:"Vila Mariana, São Paulo", tags:["Pequenos reparos","Manutenção geral"], rating:4.9, reviews:118, price:"R$ 80", unit:"/hora", review:"Resolveu 5 pendências da casa numa tarde só, muito prático."},
@@ -426,6 +426,42 @@ function normalizeSearch(str){
   return str.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 }
 
+// Cartão de categoria com foto: usa img/<id>.jpg se o arquivo existir; senão, fundo colorido + emoji.
+function catCardHtml(c){
+  let h = 0; for(const ch of c.id) h = (h*31 + ch.charCodeAt(0)) % 360;
+  return `<div class="cat-card" data-id="${esc(c.id)}">
+    <div class="cat-photo" data-photo="${esc(c.id)}" style="--h:${h}"><span class="cat-emoji">${c.icon}</span></div>
+    <div class="cat-body"><div class="cat-name">${esc(c.name)}</div>
+    <div class="cat-count">${c.pros.length} profissionais</div></div>
+  </div>`;
+}
+const photoOk = new Map(); // caminho -> true/false (evita pedir de novo o que não existe)
+function tryImage(src){
+  if(photoOk.has(src)) return Promise.resolve(photoOk.get(src));
+  return new Promise(res=>{
+    const im = new Image();
+    im.onload = ()=>{ photoOk.set(src,true); res(true); };
+    im.onerror = ()=>{ photoOk.set(src,false); res(false); };
+    im.src = src;
+  });
+}
+function loadCatPhotos(root){
+  root.querySelectorAll(".cat-photo[data-photo]").forEach(async el=>{
+    const src = "img/" + el.dataset.photo + ".jpg";
+    if(await tryImage(src)){
+      el.style.backgroundImage = `url("${src}")`;
+      el.classList.add("has-photo");
+    }
+  });
+}
+async function loadHeroPhoto(){
+  const el = document.getElementById("hero-photo");
+  if(el && await tryImage("img/hero.jpg")){
+    el.style.backgroundImage = 'url("img/hero.jpg")';
+    el.classList.add("has-photo");
+  }
+}
+
 function renderCategories(){
   const q = normalizeSearch(document.getElementById("topbar-search-input").value.trim());
   const grid = document.getElementById("cat-grid");
@@ -436,13 +472,8 @@ function renderCategories(){
     const featured = categories.filter(c=>c.featured);
     hint.style.display = "block";
     hint.textContent = `Alguns dos nossos serviços mais procurados. Tem mais de ${categories.length} tipos de serviço — use a busca no topo pra encontrar o seu.`;
-    grid.innerHTML = featured.map(c => `
-      <div class="cat-card" data-id="${c.id}">
-        <span class="cat-icon">${c.icon}</span>
-        <div class="cat-name">${c.name}</div>
-        <div class="cat-count">${c.pros.length} profissionais</div>
-      </div>
-    `).join("");
+    grid.innerHTML = featured.map(catCardHtml).join("");
+    loadCatPhotos(grid);
     grid.querySelectorAll(".cat-card").forEach(card=>{
       card.addEventListener("click", ()=> openCategory(card.dataset.id));
     });
@@ -462,13 +493,8 @@ function renderCategories(){
     return;
   }
 
-  grid.innerHTML = matches.map(c => `
-    <div class="cat-card" data-id="${c.id}">
-      <span class="cat-icon">${c.icon}</span>
-      <div class="cat-name">${c.name}</div>
-      <div class="cat-count">${c.pros.length} profissionais</div>
-    </div>
-  `).join("");
+  grid.innerHTML = matches.map(catCardHtml).join("");
+  loadCatPhotos(grid);
   grid.querySelectorAll(".cat-card").forEach(card=>{
     card.addEventListener("click", ()=> openCategory(card.dataset.id));
   });
@@ -499,7 +525,7 @@ async function mergeApiPros(cat){
   const byName = new Map(list.map(p => [p.name, p]));
   const merged = cat.pros.map(p => {
     const api = byName.get(p.name);
-    if(api){ p.apiId = api.id; p.demo = api.demo; p.identityVerified = api.identityVerified; byName.delete(p.name); }
+    if(api){ p.apiId = api.id; p.demo = api.demo; p.identityVerified = api.identityVerified; p.avatarId = api.avatarId; byName.delete(p.name); }
     return p;
   });
   for(const api of byName.values()){
@@ -508,7 +534,7 @@ async function mergeApiPros(cat){
       loc: [api.neighborhood, api.city].filter(Boolean).join(", "),
       tags: api.specialties ? api.specialties.split(",").map(s=>s.trim()).filter(Boolean) : [api.category],
       rating: api.rating || 0, reviews: api.reviewCount || 0, price: "A combinar", unit: "", review: "",
-      apiId: api.id, demo: false, identityVerified: api.identityVerified,
+      apiId: api.id, demo: false, identityVerified: api.identityVerified, avatarId: api.avatarId,
     });
   }
   currentPros = merged;
@@ -534,44 +560,73 @@ function renderChips(){
   });
 }
 
-// ---------- Upload de fotos (protótipo: preview local em memória, não persiste em servidor) ----------
-const portfolioStore = {}; // { [proName]: [dataURL, ...] }
-let signupPhotoDataUrl = null;
-
-function readFileAsDataUrl(file, callback){
-  if(!file) return;
-  if(!file.type.startsWith("image/")){ alert("Escolha um arquivo de imagem (JPG ou PNG)."); return; }
-  const reader = new FileReader();
-  reader.onload = (e) => callback(e.target.result);
-  reader.readAsDataURL(file);
+// ---------- Fotos reais (enviadas ao servidor) ----------
+// Reduz e reenvia a foto como JPEG antes de subir (fotos de celular passam fácil de 5 MB).
+async function prepareImage(file, maxSide = 1600){
+  if(!file || !/^image\/(jpeg|png|webp)$/.test(file.type)) throw new Error("Escolha uma imagem JPG, PNG ou WebP.");
+  try{
+    const bmp = await createImageBitmap(file);
+    const k = Math.min(1, maxSide / Math.max(bmp.width, bmp.height));
+    const c = document.createElement("canvas");
+    c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+    c.getContext("2d").drawImage(bmp, 0, 0, c.width, c.height);
+    const blob = await new Promise(r => c.toBlob(r, "image/jpeg", 0.85));
+    if(blob) return new File([blob], "foto.jpg", { type:"image/jpeg" });
+  }catch(_){ /* navegador sem suporte: envia o original */ }
+  return file;
+}
+const photoUrl = id => "/api/photos/" + encodeURIComponent(id);
+function avatarHtml(name, avatarId){
+  return avatarId ? `<img src="${photoUrl(avatarId)}" alt="" loading="lazy">` : esc(initials(name));
+}
+function setAvatar(el, name, avatarId){
+  el.innerHTML = avatarHtml(name, avatarId);
+  el.classList.toggle("has-img", !!avatarId);
 }
 
-document.getElementById("f-foto").addEventListener("change", (e)=>{
-  readFileAsDataUrl(e.target.files[0], (dataUrl)=>{
-    signupPhotoDataUrl = dataUrl;
-    document.getElementById("f-foto-preview").innerHTML = `<img src="${dataUrl}" alt="Foto de perfil">`;
-  });
+let signupPhotoFile = null;
+document.getElementById("f-foto").addEventListener("change", async (e)=>{
+  const f = e.target.files[0]; if(!f) return;
+  try{
+    signupPhotoFile = await prepareImage(f);
+    document.getElementById("f-foto-preview").innerHTML = `<img src="${URL.createObjectURL(signupPhotoFile)}" alt="Foto de perfil">`;
+  }catch(err){ toast(err.message, true); }
 });
 
-document.getElementById("portfolio-upload").addEventListener("change", (e)=>{
-  readFileAsDataUrl(e.target.files[0], (dataUrl)=>{
-    if(!session) return;
-    if(!portfolioStore[session.name]) portfolioStore[session.name] = [];
-    portfolioStore[session.name].push(dataUrl);
+document.getElementById("portfolio-upload").addEventListener("change", async (e)=>{
+  const f = e.target.files[0]; e.target.value = "";
+  if(!f || !session || session.role !== "pro") return;
+  try{
+    const uploadId = await API.upload(await prepareImage(f), "portfolio");
+    await API.post("/portfolio", { uploadId });
+    toast("Foto adicionada ao seu portfólio.");
     renderPortfolioManage();
-  });
-  e.target.value = "";
+  }catch(err){ toast(err.message, true); }
 });
 
-function renderPortfolioManage(){
+async function renderPortfolioManage(){
   const wrap = document.getElementById("portfolio-manage-thumbs");
-  const photos = (session && portfolioStore[session.name]) || [];
+  if(!session || session.role !== "pro"){ wrap.innerHTML = ""; return; }
+  let photos = [];
+  try{ photos = (await API.get("/professionals/" + session.id + "/photos")).photos.filter(p => p.kind === "portfolio"); }catch(_){ /* */ }
   if(photos.length === 0){
     wrap.innerHTML = `<div class="field-hint" style="margin:0;">Nenhuma foto ainda — adicione fotos de trabalhos pra ganhar mais confiança dos clientes.</div>`;
     return;
   }
-  wrap.innerHTML = photos.map(url => `<div class="portfolio-thumb has-photo"><img src="${url}" alt="Trabalho anterior"></div>`).join("");
+  wrap.innerHTML = photos.map(p => `<div class="portfolio-thumb has-photo"><img src="${photoUrl(p.photoId)}" alt="Trabalho anterior"><button class="thumb-remove" data-pid="${esc(String(p.portfolioId))}" aria-label="Remover foto" type="button">✕</button></div>`).join("");
+  wrap.querySelectorAll(".thumb-remove").forEach(b => b.addEventListener("click", async ()=>{
+    try{ await API.del("/portfolio/" + b.dataset.pid); renderPortfolioManage(); }catch(err){ toast(err.message, true); }
+  }));
 }
+
+let reviewPhotoFile = null;
+document.getElementById("review-photo").addEventListener("change", async (e)=>{
+  const f = e.target.files[0]; if(!f) return;
+  try{
+    reviewPhotoFile = await prepareImage(f);
+    document.getElementById("review-photo-preview").innerHTML = `<img src="${URL.createObjectURL(reviewPhotoFile)}" alt="Foto do resultado">`;
+  }catch(err){ toast(err.message, true); }
+});
 
 function initials(name){
   const letters = name.match(/[A-Za-zÀ-ÿ]+/g) || [name];
@@ -610,7 +665,7 @@ function renderCards(list){
   grid.innerHTML = list.map((p, idx) => `
     <div class="card">
       <div class="card-top">
-        <div class="avatar">${esc(initials(p.name))}</div>
+        <div class="avatar${p.avatarId ? " has-img" : ""}">${avatarHtml(p.name, p.avatarId)}</div>
         <div class="who">
           <div class="name">${esc(p.name)} ${p.identityVerified ? '<span class="verified-badge" title="Documento e selfie conferidos pela equipe">✓ Identidade verificada</span>' : ''}${p.demo ? '<span class="tag-demo" title="Perfil de exemplo, não é uma pessoa real">demonstração</span>' : ''}</div>
           <div class="role">${esc(p.role)}</div>
@@ -710,6 +765,7 @@ const signupData = { categorias:{} }; // { catId: Set(especialidades) }
 
 function showSection(id){
   document.getElementById("hero-header").style.display = "none";
+  document.getElementById("home-extra").style.display = "none";
   ["step-categories","step-listing","step-signup","step-chat","step-pro-inbox","step-my-services","step-legal"].forEach(s=>{
     document.getElementById(s).style.display = (s === id) ? "block" : "none";
   });
@@ -719,6 +775,7 @@ function showSection(id){
 
 function goHome(){
   document.getElementById("hero-header").style.display = "block";
+  document.getElementById("home-extra").style.display = "block";
   ["step-listing","step-signup","step-chat","step-pro-inbox","step-my-services","step-legal"].forEach(s=>{
     document.getElementById(s).style.display = "none";
   });
@@ -730,12 +787,38 @@ function goHome(){
 
 document.getElementById("topbar-brand").addEventListener("click", goHome);
 
-document.getElementById("btn-signup").addEventListener("click", ()=>{
+function startProSignup(){
   signupStep = 1;
   resetSignupForm();
   renderSignupStep();
   showSection("step-signup");
+}
+document.querySelectorAll(".js-pro-signup").forEach(el=>{
+  el.addEventListener("click", (e)=>{ e.preventDefault(); startProSignup(); });
 });
+
+// Âncoras da página inicial (Como funciona / Segurança)
+function scrollToHome(anchorId){
+  if(document.getElementById("home-extra").style.display === "none") goHome();
+  setTimeout(()=>{
+    const t = document.getElementById(anchorId);
+    if(t) t.scrollIntoView({behavior:"smooth", block:"start"});
+  }, 60);
+}
+[["link-how","como-funciona"],["footer-how","como-funciona"],["footer-safe","seguranca"]].forEach(([id,target])=>{
+  const el = document.getElementById(id);
+  if(el) el.addEventListener("click", (e)=>{ e.preventDefault(); scrollToHome(target); });
+});
+document.querySelectorAll(".hp-chip[data-cat]").forEach(ch=>{
+  ch.addEventListener("click", ()=>{ if(categories.some(c=>c.id===ch.dataset.cat)) openCategory(ch.dataset.cat); });
+});
+{
+  const fs = document.getElementById("footer-support");
+  if(fs) fs.addEventListener("click", (e)=>{ e.preventDefault(); document.getElementById("btn-menu").click(); });
+  const fp = document.getElementById("footer-pro-area");
+  if(fp) fp.addEventListener("click", (e)=>{ e.preventDefault(); openProArea(); });
+}
+loadHeroPhoto();
 document.getElementById("btn-signup-back").addEventListener("click", ()=> showSection("step-categories"));
 document.getElementById("btn-signup-done").addEventListener("click", ()=> showSection("step-categories"));
 
@@ -1254,17 +1337,20 @@ async function openChat(pro){
   }catch(e){ toast(e.message, true); return; }
   chatPro = pro;
 
-  document.getElementById("chat-avatar").textContent = initials(pro.name);
+  setAvatar(document.getElementById("chat-avatar"), pro.name, pro.avatarId);
   document.getElementById("chat-name").textContent = pro.name;
   document.getElementById("chat-role").textContent = pro.role || "";
   document.getElementById("chat-loc").textContent = pro.loc || "";
   document.getElementById("chat-loc").style.display = pro.loc ? "" : "none";
 
-  const photos = portfolioStore[pro.name] || [];
   const thumbsWrap = document.querySelector("#portfolio-strip .portfolio-thumbs");
-  thumbsWrap.innerHTML = photos.length
-    ? photos.map(url => `<div class="portfolio-thumb has-photo"><img src="${url}" alt="Trabalho anterior"></div>`).join("")
-    : `<div class="portfolio-thumb"></div><div class="portfolio-thumb"></div><div class="portfolio-thumb"></div><div class="portfolio-thumb"></div>`;
+  thumbsWrap.innerHTML = "";
+  API.get("/professionals/" + pro.apiId + "/photos").then(r=>{
+    if(chatPro !== pro) return;
+    thumbsWrap.innerHTML = r.photos.length
+      ? r.photos.map(p => `<div class="portfolio-thumb has-photo"><a href="${photoUrl(p.photoId)}" target="_blank" rel="noopener"><img src="${photoUrl(p.photoId)}" alt="${p.kind === "review" ? "Resultado de um serviço" : "Trabalho anterior"}" loading="lazy"></a></div>`).join("")
+      : `<div class="portfolio-empty">Este profissional ainda não publicou fotos.</div>`;
+  }).catch(()=>{});
 
   document.getElementById("schedule-card").style.display = "none";
   document.getElementById("s-data").value = "";
@@ -1363,7 +1449,10 @@ document.getElementById("btn-submit-review").addEventListener("click", async ()=
   const a = clientCtx.detail && clientCtx.detail.appointment;
   if(!a) return;
   try{
-    await API.post("/reviews", { appointmentId: a.id, criteria: { ...reviewScores }, comment: document.getElementById("review-comment").value.trim() });
+    const body = { appointmentId: a.id, criteria: { ...reviewScores }, comment: document.getElementById("review-comment").value.trim() };
+    if(reviewPhotoFile) body.photoUploadId = await API.upload(reviewPhotoFile, "review");
+    await API.post("/reviews", body);
+    reviewPhotoFile = null; document.getElementById("review-photo-preview").textContent = "📷";
     document.getElementById("review-form").style.display = "none";
     toast("Avaliação enviada. Obrigado pelo feedback!");
   }catch(e){ toast(e.message, true); }
@@ -1506,7 +1595,7 @@ async function loadInbox(){
     const isUnread = unread.includes(c);
     return `
       <div class="inbox-item" data-id="${c.id}" data-name="${esc(c.otherName)}">
-        <div class="avatar">${esc(initials(c.otherName))}</div>
+        <div class="avatar${c.otherAvatarId ? " has-img" : ""}">${avatarHtml(c.otherName, c.otherAvatarId)}</div>
         <div class="who">
           <div class="name">${esc(c.otherName)}${c.blocked ? " · bloqueado" : ""}</div>
           <div class="preview">${esc(c.lastMessage || "Sem mensagens ainda")}</div>
@@ -1888,6 +1977,14 @@ async function registerPro(){
     neighborhood: document.getElementById("f-bairro").value.trim(),
   });
   session = r.user;
+  if(signupPhotoFile){
+    try{
+      const uploadId = await API.upload(signupPhotoFile, "avatar");
+      const av = await API.post("/me/avatar", { uploadId });
+      session.avatarId = av.avatarId;
+    }catch(_){ toast("Cadastro feito, mas a foto de perfil não subiu. Você pode tentar de novo depois.", true); }
+    signupPhotoFile = null;
+  }
   updateAccountUI();
 }
 

@@ -20,9 +20,13 @@ export function verifyPassword(password, stored) {
 }
 
 // ---------- Dados sensíveis (CPF) ----------
-export function makeCrypto(secretHex) {
-  const key = Buffer.from(secretHex, 'hex'); // 32 bytes
-  if (key.length !== 32) throw new Error('DATA_KEY precisa ter 64 caracteres hexadecimais (32 bytes).');
+// Aceita 64 caracteres hexadecimais OU qualquer segredo longo (mín. 32 caracteres, ex.: gerado pela hospedagem).
+export function makeCrypto(secret) {
+  const text = String(secret ?? '');
+  let key;
+  if (/^[0-9a-fA-F]{64}$/.test(text)) key = Buffer.from(text, 'hex');
+  else if (text.length >= 32) key = crypto.createHash('sha256').update(text).digest();
+  else throw new Error('DATA_KEY precisa ter pelo menos 32 caracteres (ou 64 hexadecimais).');
   return {
     // criptografa (AES-256-GCM) para guardar no banco
     encrypt(plain) {

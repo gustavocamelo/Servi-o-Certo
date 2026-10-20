@@ -33,8 +33,8 @@ function client() {
     let json = null; try { json = await res.json(); } catch { /* sem corpo */ }
     return { status: res.status, body: json, headers: res.headers };
   };
-  const upload = async (bytes, type) => {
-    const res = await fetch(base + '/api/uploads', { method: 'POST', headers: { 'content-type': type, ...(cookie ? { cookie } : {}) }, body: bytes });
+  const upload = async (bytes, type, kind) => {
+    const res = await fetch(base + '/api/uploads' + (kind ? `?kind=${kind}` : ''), { method: 'POST', headers: { 'content-type': type, ...(cookie ? { cookie } : {}) }, body: bytes });
     let json = null; try { json = await res.json(); } catch { /* */ }
     return { status: res.status, body: json };
   };
@@ -362,4 +362,82 @@ test('admin: lista disputas e o site serve a página de moderação', async () =
   assert.equal((await client().get('/api/admin/disputes')).status, 403);
   const r = await client().get('/api/admin/disputes', adminH);
   assert.ok(r.body.disputes.some((d) => d.id === id));
+});
+
+// ---------------- fotos públicas ----------------
+function jpegWithGps() {
+  const exif = Buffer.concat([Buffer.from('Exif\0\0'), Buffer.from('GPSLatitude-23.55 GPSLongitude-46.63')]);
+  const app1 = Buffer.concat([Buffer.from([0xff, 0xe1, (exif.length + 2) >> 8, (exif.length + 2) & 255]), exif]);
+  const app0 = Buffer.from([0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0, 1, 1, 0, 0, 1, 0, 1, 0, 0]);
+  const sos = Buffer.concat([Buffer.from([0xff, 0xda, 0x00, 0x08, 1, 1, 0, 0, 0x3f, 0]), Buffer.alloc(40, 7)]);
+  return Buffer.concat([Buffer.from([0xff, 0xd8]), app0, app1, sos, Buffer.from([0xff, 0xd9])]);
+}
+function pngWithText() {
+  const chunk = (type, data) => {
+    const len = Buffer.alloc(4); len.writeUInt32BE(data.length);
+    return Buffer.concat([len, Buffer.from(type), data, Buffer.alloc(4)]);
+  };
+  return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    chunk('IHDR', Buffer.alloc(13, 1)), chunk('tEXt', Buffer.from('Comment\0GPS -23.5 -46.6')),
+    chunk('IDAT', Buffer.alloc(20, 3)), chunk('IEND', Buffer.alloc(0))]);
+}
+
+test('fotos públicas: tira GPS/EXIF, serve só fotos públicas e respeita o dono', async () => {
+  const { stripMetadata } = await import('../src/images.js');
+  assert.ok(!stripMetadata('image/jpeg', jpegWithGps()).includes('GPS'));
+  assert.ok(!stripMetadata('image/png', pngWithText()).includes('GPS'));
+  const pro = await signup('pro');
+  const up = await pro.c.upload(jpegWithGps(), 'image/jpeg', 'avatar');
+  assert.equal(up.status, 201);
+  const served = await fetch(`${base}/api/photos/${up.body.uploadId}`);
+  assert.equal(served.status, 200);
+  assert.equal(served.headers.get('content-type'), 'image/jpeg');
+  const bytes = Buffer.from(await served.arrayBuffer());
+  assert.ok(!bytes.includes('GPS') && !bytes.includes('Exif'));
+  assert.equal((await pro.c.post('/api/me/avatar', { uploadId: up.body.uploadId })).status, 200);
+  assert.ok((await pro.c.get('/api/me')).body.user.avatarId);
+  // documento privado não é servido publicamente
+  const priv = await pro.c.upload(PNG, 'image/png');
+  assert.equal((await fetch(`${base}/api/photos/${priv.body.uploadId}`)).status, 404);
+  // não dá para usar a foto de outra pessoa como avatar
+  const other = await signup('client');
+  assert.equal((await other.c.post('/api/me/avatar', { uploadId: up.body.uploadId })).status, 400);
+  // PDF não vira foto pública
+  assert.equal((await pro.c.upload(Buffer.from('%PDF-1.4 ' + 'x'.repeat(30)), 'application/pdf', 'portfolio')).status, 400);
+});
+
+test('portfólio: só profissional, limite de 12, aparece junto das fotos de avaliações, e some ao excluir', async () => {
+  const pro = await signup('pro');
+  const cl = await signup('client');
+  const first = await pro.c.upload(PNG, 'image/png', 'portfolio');
+  assert.equal((await cl.c.post('/api/portfolio', { uploadId: first.body.uploadId })).status, 403);
+  const added = await pro.c.post('/api/portfolio', { uploadId: first.body.uploadId });
+  assert.equal(added.status, 201);
+  let list = await client().get(`/api/professionals/${pro.id}/photos`);
+  assert.equal(list.body.photos.length, 1);
+  for (let i = 0; i < 11; i++) {
+    const u = await pro.c.upload(PNG, 'image/png', 'portfolio');
+    assert.equal((await pro.c.post('/api/portfolio', { uploadId: u.body.uploadId })).status, 201);
+  }
+  const extra = await pro.c.upload(PNG, 'image/png', 'portfolio');
+  assert.equal((await pro.c.post('/api/portfolio', { uploadId: extra.body.uploadId })).status, 400);
+  assert.equal((await pro.c.del(`/api/portfolio/${added.body.portfolioId}`)).status, 200);
+  assert.equal((await fetch(`${base}/api/photos/${first.body.uploadId}`)).status, 404);
+  // excluir a conta apaga as fotos
+  const keep = (await client().get(`/api/professionals/${pro.id}/photos`)).body.photos[0].photoId;
+  assert.equal((await fetch(`${base}/api/photos/${keep}`)).status, 200);
+  await pro.c.del('/api/me', { password: pro.p.password });
+  assert.equal((await fetch(`${base}/api/photos/${keep}`)).status, 404);
+});
+
+test('foto na avaliação aparece nas fotos do profissional', async () => {
+  const { pro, cl, id } = await bookedAppointment();
+  db.prepare('UPDATE appointments SET starts_at=? WHERE id=?').run(Date.now() - 1000, id);
+  await cl.c.post(`/api/appointments/${id}/complete`);
+  const photo = await cl.c.upload(PNG, 'image/png', 'review');
+  const r = await cl.c.post('/api/reviews', { appointmentId: id, rating: 5, photoUploadId: photo.body.uploadId });
+  assert.equal(r.status, 201);
+  const list = await client().get(`/api/professionals/${pro.id}/photos`);
+  assert.equal(list.body.photos[0].kind, 'review');
+  assert.equal((await fetch(`${base}/api/photos/${list.body.photos[0].photoId}`)).status, 200);
 });

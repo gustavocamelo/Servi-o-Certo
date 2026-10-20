@@ -65,7 +65,7 @@ export function seed(db, dataKey, appJsPath, demoPassword = '') {
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const dataKey = process.env.DATA_KEY;
-  if (!dataKey || dataKey.length !== 64) { console.error('Defina DATA_KEY (64 hex).'); process.exit(1); }
+  if (!dataKey || dataKey.length < 32) { console.error('Defina DATA_KEY (mínimo 32 caracteres).'); process.exit(1); }
   const dbPath = process.env.DB_PATH || './data/servico-certo.db';
   fs.mkdirSync(path.dirname(dbPath), { recursive: true });
   const db = openDb(dbPath);

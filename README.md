@@ -47,3 +47,8 @@ Detalhes técnicos e o que ainda é simulado: [`backend/README.md`](backend/READ
 
 ## Aviso
 Termos de uso e política de privacidade são modelos e precisam de revisão jurídica antes do lançamento.
+
+
+## Fotos
+- Upload real de foto de perfil, portfólio e foto da avaliação (JPG/PNG/WebP, metadados/GPS removidos no servidor).
+- Fotos das categorias da página inicial: veja `site/img/README.md` (sem os arquivos, o site mostra um fundo colorido com ícone).

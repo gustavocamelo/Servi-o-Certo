@@ -1,17 +1,27 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createApp } from './app.js';
+import fs from 'node:fs';
 import { openDb } from './db.js';
+import { seed } from '../scripts/seed.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const isProd = process.env.NODE_ENV === 'production';
 const dataKey = process.env.DATA_KEY;
-if (!dataKey || dataKey.length !== 64) {
-  console.error('Defina DATA_KEY (64 caracteres hexadecimais). Gere com: node -e "console.log(require(\'crypto\').randomBytes(32).toString(\'hex\'))"');
+if (!dataKey || dataKey.length < 32) {
+  console.error('Defina DATA_KEY (mínimo 32 caracteres). Gere com: node -e "console.log(require(\'crypto\').randomBytes(32).toString(\'hex\'))"');
   process.exit(1);
 }
 
-const db = openDb(process.env.DB_PATH || './data/servico-certo.db');
+const dbPath = process.env.DB_PATH || './data/servico-certo.db';
+fs.mkdirSync(path.dirname(path.resolve(dbPath)), { recursive: true });
+const db = openDb(dbPath);
+
+// Opcional: cria os perfis de exemplo (marcados como "demonstração") se ainda não existirem
+if (process.env.SEED_DEMO === '1') {
+  const n = seed(db, dataKey, path.resolve(here, '../../site/app.js'), '');
+  if (n) console.log(`${n} perfis de demonstração criados.`);
+}
 const app = createApp({
   db,
   config: {

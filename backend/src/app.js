@@ -4,6 +4,7 @@ import crypto from 'node:crypto';
 import express from 'express';
 import helmet from 'helmet';
 import rateLimit from 'express-rate-limit';
+import { stripMetadata } from './images.js';
 import {
   isValidCPF, isAdult, isValidEmail, isValidPhone, passwordProblem, onlyDigits, looksOffPlatform,
 } from './validators.js';
@@ -126,7 +127,7 @@ export function createApp({ db, config }) {
   const publicUser = (u) => ({
     id: u.id, role: u.role, name: u.name,
     emailVerified: !!u.email_verified, phoneVerified: !!u.phone_verified,
-    identityVerified: u.identity_status === 'approved',
+    identityVerified: u.identity_status === 'approved', avatarId: u.avatar_upload_id ?? null,
   });
   const privateUser = (u) => ({
     ...publicUser(u), email: u.email, phone: u.phone,
@@ -270,6 +271,13 @@ export function createApp({ db, config }) {
         `UPDATE users SET name='Conta removida', email='', email_idx=?, phone='', phone_idx=?, cpf_enc='',
          cpf_idx=?, birth_date='1900-01-01', password_hash='', suspended=1 WHERE id=?`)
         .run(`deleted:${id}`, `deleted:${id}`, `deleted:${id}`, id);
+      for (const up of db.prepare('SELECT * FROM uploads WHERE user_id=?').all(id)) {
+        try { fs.unlinkSync(path.join(uploadDir, up.file_name)); } catch { /* já apagado */ }
+      }
+      db.prepare('DELETE FROM pro_photos WHERE user_id=?').run(id);
+      db.prepare('DELETE FROM uploads WHERE user_id=?').run(id);
+      db.prepare('UPDATE users SET avatar_upload_id=NULL WHERE id=?').run(id);
+      db.prepare('UPDATE reviews SET photo_upload_id=NULL WHERE client_id=?').run(id);
       for (const t of ['sessions', 'verification_codes', 'identity_submissions', 'pro_profiles']) {
         db.prepare(`DELETE FROM ${t} WHERE user_id=?`).run(id);
       }
@@ -328,15 +336,82 @@ export function createApp({ db, config }) {
     express.raw({ type: Object.keys(MAGIC), limit: '5mb' }), (req, res) => {
       const mime = req.get('content-type')?.split(';')[0].trim();
       if (!MAGIC[mime]) throw new HttpError(415, 'Envie JPG, PNG, WebP ou PDF.');
-      const buf = req.body;
+      const kind = req.query.kind ?? 'private';
+      if (!['private', 'avatar', 'portfolio', 'review'].includes(kind)) throw bad('Tipo de upload inválido.');
+      if (kind !== 'private' && mime === 'application/pdf') throw bad('Fotos públicas precisam ser JPG, PNG ou WebP.');
+      let buf = req.body;
       if (!Buffer.isBuffer(buf) || buf.length < 16) throw bad('Arquivo vazio.');
       if (!MAGIC[mime](buf)) throw bad('O conteúdo do arquivo não corresponde ao tipo informado.');
+      if (kind !== 'private') buf = stripMetadata(mime, buf); // tira localização GPS e outros metadados
       const fileName = `${crypto.randomBytes(16).toString('hex')}.${EXT[mime]}`;
       fs.writeFileSync(path.join(uploadDir, fileName), buf, { mode: 0o600 });
-      const r = db.prepare('INSERT INTO uploads (user_id,mime,file_name,size,created_at) VALUES (?,?,?,?,?)')
-        .run(req.user.id, mime, fileName, buf.length, now());
+      const r = db.prepare('INSERT INTO uploads (user_id,mime,file_name,size,kind,created_at) VALUES (?,?,?,?,?,?)')
+        .run(req.user.id, mime, fileName, buf.length, kind, now());
       res.status(201).json({ uploadId: Number(r.lastInsertRowid) });
     });
+
+  // ---- fotos públicas (perfil, portfólio, resultado de avaliação) ----
+  const ownUpload = (id, userId, kind) => {
+    const up = db.prepare('SELECT * FROM uploads WHERE id=? AND user_id=? AND kind=?').get(intId(id), userId, kind);
+    if (!up) throw bad('Foto não encontrada. Envie de novo.');
+    return up;
+  };
+  const removeUploadFile = (up) => {
+    try { fs.unlinkSync(path.join(uploadDir, up.file_name)); } catch { /* já apagado */ }
+    db.prepare('DELETE FROM uploads WHERE id=?').run(up.id);
+  };
+
+  app.get('/api/photos/:id', (req, res) => {
+    const up = db.prepare("SELECT * FROM uploads WHERE id=? AND kind IN ('avatar','portfolio','review')").get(intId(req.params.id));
+    if (!up) throw notFound();
+    const owner = db.prepare('SELECT suspended FROM users WHERE id=?').get(up.user_id);
+    if (!owner || owner.suspended) throw notFound();
+    res.set({
+      'Content-Type': up.mime,
+      'Cache-Control': 'public, max-age=86400',
+      'Content-Security-Policy': "default-src 'none'; sandbox",
+      'Cross-Origin-Resource-Policy': 'same-origin',
+    });
+    res.send(fs.readFileSync(path.join(uploadDir, up.file_name)));
+  });
+
+  app.post('/api/me/avatar', requireAuth, (req, res) => {
+    const up = ownUpload(req.body?.uploadId, req.user.id, 'avatar');
+    const old = req.user.avatar_upload_id && db.prepare('SELECT * FROM uploads WHERE id=?').get(req.user.avatar_upload_id);
+    db.prepare('UPDATE users SET avatar_upload_id=? WHERE id=?').run(up.id, req.user.id);
+    if (old) removeUploadFile(old);
+    res.json({ avatarId: up.id });
+  });
+
+  app.post('/api/portfolio', requireAuth, requireRole('pro'), (req, res) => {
+    const up = ownUpload(req.body?.uploadId, req.user.id, 'portfolio');
+    const n = db.prepare('SELECT COUNT(*) c FROM pro_photos WHERE user_id=?').get(req.user.id).c;
+    if (n >= 12) { removeUploadFile(up); throw bad('Você pode ter até 12 fotos no portfólio.'); }
+    const r = db.prepare('INSERT INTO pro_photos (user_id,upload_id,created_at) VALUES (?,?,?)').run(req.user.id, up.id, now());
+    res.status(201).json({ portfolioId: Number(r.lastInsertRowid), photoId: up.id });
+  });
+
+  app.delete('/api/portfolio/:id', requireAuth, requireRole('pro'), (req, res) => {
+    const row = db.prepare('SELECT * FROM pro_photos WHERE id=? AND user_id=?').get(intId(req.params.id), req.user.id);
+    if (!row) throw notFound();
+    const up = db.prepare('SELECT * FROM uploads WHERE id=?').get(row.upload_id);
+    db.prepare('DELETE FROM pro_photos WHERE id=?').run(row.id);
+    if (up) removeUploadFile(up);
+    res.json({ ok: true });
+  });
+
+  // portfólio do profissional + fotos de resultado enviadas por clientes nas avaliações
+  app.get('/api/professionals/:id/photos', (req, res) => {
+    const id = intId(req.params.id);
+    const owner = db.prepare('SELECT suspended FROM users WHERE id=?').get(id);
+    if (!owner || owner.suspended) return res.json({ photos: [] });
+    const own = db.prepare('SELECT id, upload_id FROM pro_photos WHERE user_id=? ORDER BY id DESC').all(id)
+      .map((r) => ({ photoId: r.upload_id, portfolioId: r.id, kind: 'portfolio' }));
+    const fromReviews = db.prepare(
+      'SELECT photo_upload_id FROM reviews WHERE pro_id=? AND photo_upload_id IS NOT NULL ORDER BY id DESC LIMIT 12')
+      .all(id).map((r) => ({ photoId: r.photo_upload_id, kind: 'review' }));
+    res.json({ photos: [...own, ...fromReviews] });
+  });
 
   // ================= VERIFICAÇÃO DE IDENTIDADE (profissional) =================
   app.post('/api/identity', requireAuth, requireRole('pro'), (req, res) => {
@@ -361,7 +436,7 @@ export function createApp({ db, config }) {
   app.get('/api/professionals', optionalAuth, (req, res) => {
     const { category = '', city = '', q = '' } = req.query;
     const rows = db.prepare(
-      `SELECT u.id, u.name, u.email, u.identity_status, u.phone_verified, p.category, p.specialties, p.city, p.state, p.neighborhood, p.bio,
+      `SELECT u.id, u.name, u.email, u.avatar_upload_id, u.identity_status, u.phone_verified, p.category, p.specialties, p.city, p.state, p.neighborhood, p.bio,
               (SELECT ROUND(AVG(rating),2) FROM reviews r WHERE r.pro_id=u.id) AS rating,
               (SELECT COUNT(*) FROM reviews r WHERE r.pro_id=u.id) AS review_count
        FROM users u JOIN pro_profiles p ON p.user_id=u.id
@@ -378,6 +453,7 @@ export function createApp({ db, config }) {
         city: r.city, state: r.state, neighborhood: r.neighborhood, bio: r.bio,
         rating: r.rating, reviewCount: r.review_count,
         identityVerified: r.identity_status === 'approved', phoneVerified: !!r.phone_verified,
+        avatarId: r.avatar_upload_id ?? null,
         demo: r.email.endsWith('@demo.servicocerto.invalid'),
       })),
     });
@@ -403,7 +479,7 @@ export function createApp({ db, config }) {
 
   app.get('/api/conversations', requireAuth, (req, res) => {
     const rows = db.prepare(
-      `SELECT c.id, c.client_id, c.pro_id, uc.name AS client_name, up.name AS pro_name,
+      `SELECT c.id, c.client_id, c.pro_id, uc.name AS client_name, up.name AS pro_name, uc.avatar_upload_id AS client_av, up.avatar_upload_id AS pro_av,
         (SELECT body FROM messages m WHERE m.conversation_id=c.id ORDER BY m.id DESC LIMIT 1) AS last_message,
         (SELECT created_at FROM messages m WHERE m.conversation_id=c.id ORDER BY m.id DESC LIMIT 1) AS last_at,
         (SELECT sender_id FROM messages m WHERE m.conversation_id=c.id ORDER BY m.id DESC LIMIT 1) AS last_sender
@@ -415,6 +491,7 @@ export function createApp({ db, config }) {
         const otherId = r.client_id === req.user.id ? r.pro_id : r.client_id;
         return {
           id: r.id, otherId, otherName: r.client_id === req.user.id ? r.pro_name : r.client_name,
+          otherAvatarId: (r.client_id === req.user.id ? r.pro_av : r.client_av) ?? null,
           lastMessage: r.last_message, lastAt: r.last_at, lastMine: r.last_sender === req.user.id, blocked: isBlocked(req.user.id, otherId),
         };
       }),
@@ -424,12 +501,12 @@ export function createApp({ db, config }) {
   app.get('/api/conversations/:id', requireAuth, (req, res) => {
     const c = loadConversation(intId(req.params.id), req.user.id);
     const otherId = c.client_id === req.user.id ? c.pro_id : c.client_id;
-    const o = db.prepare('SELECT id,name,role,identity_status,suspended FROM users WHERE id=?').get(otherId);
+    const o = db.prepare('SELECT id,name,role,identity_status,suspended,avatar_upload_id FROM users WHERE id=?').get(otherId);
     const ap = db.prepare(
       "SELECT * FROM appointments WHERE conversation_id=? AND status!='cancelled' ORDER BY id DESC LIMIT 1").get(c.id);
     res.json({
       id: c.id,
-      other: { id: o.id, name: o.name, role: o.role, identityVerified: o.identity_status === 'approved' },
+      other: { id: o.id, name: o.name, role: o.role, identityVerified: o.identity_status === 'approved', avatarId: o.avatar_upload_id ?? null },
       blocked: isBlocked(req.user.id, otherId),
       appointment: ap ? apptView({ ...ap, client_id: c.client_id, pro_id: c.pro_id }) : null,
     });
@@ -582,9 +659,10 @@ export function createApp({ db, config }) {
     }
     if (!Number.isInteger(rating) || rating < 1 || rating > 5) throw bad('A nota deve ser de 1 a 5.');
     const comment = typeof req.body?.comment === 'string' ? req.body.comment.trim().slice(0, 1000) : '';
+    const photoId = req.body?.photoUploadId ? ownUpload(req.body.photoUploadId, req.user.id, 'review').id : null;
     try {
-      db.prepare('INSERT INTO reviews (appointment_id,client_id,pro_id,rating,comment,criteria,created_at) VALUES (?,?,?,?,?,?,?)')
-        .run(a.id, a.client_id, a.pro_id, rating, comment, criteria, now());
+      db.prepare('INSERT INTO reviews (appointment_id,client_id,pro_id,rating,comment,criteria,photo_upload_id,created_at) VALUES (?,?,?,?,?,?,?,?)')
+        .run(a.id, a.client_id, a.pro_id, rating, comment, criteria, photoId, now());
     } catch { throw new HttpError(409, 'Este serviço já foi avaliado.'); }
     res.status(201).json({ ok: true });
   });

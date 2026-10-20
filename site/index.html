@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Serviço Certo — Profissionais avaliados</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,500;0,9..144,600;0,9..144,700;1,9..144,500;1,9..144,600&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Manrope:wght@600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
@@ -216,14 +216,19 @@
 </aside>
 
 <nav id="topbar">
-  <button class="topbar-brand" id="topbar-brand">Serviço <em>Certo</em></button>
+  <button class="topbar-brand" id="topbar-brand" aria-label="Serviço Certo, página inicial">
+    <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#E5533D"/><path d="M9 16.5l4.8 4.8L23 11.5" fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    <span>Serviço <b>Certo</b></span>
+  </button>
 
   <div class="topbar-search">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
-    <input type="text" id="topbar-search-input" placeholder="Buscar serviço... ex: pintor, eletricista">
+    <input type="text" id="topbar-search-input" placeholder="Que serviço você precisa? Ex: pintor, eletricista" aria-label="Buscar serviço">
   </div>
 
   <div class="topbar-actions">
+    <a href="#como-funciona" class="top-link" id="link-how">Como funciona</a>
+    <button class="top-link js-pro-signup" type="button">Seja um profissional</button>
     <div class="account-wrap">
       <button class="account-btn" id="btn-account">
         <span class="ic">👤</span> <span id="account-btn-label">Entrar</span>
@@ -247,14 +252,38 @@
 </div>
 
 <header id="hero-header">
-  <div class="hero-compact">
-    <h1>Encontre profissionais de confiança pra qualquer serviço.</h1>
-    <p class="sub">Pintor, pedreiro, diarista, mecânico e muito mais — avaliados por quem já contratou.</p>
-    <div class="hero-cta">
-      <button class="btn btn-ghost" id="btn-signup">Sou profissional, quero anunciar</button>
-      <a href="#" class="hero-pro-link" id="btn-pro-area">Já é profissional cadastrado? Acesse suas conversas</a>
+  <div class="hero-inner">
+    <div class="hero-copy">
+      <span class="hero-kicker">Profissionais autônomos avaliados por quem já contratou</span>
+      <h1>O profissional certo para o seu serviço, com pagamento protegido.</h1>
+      <p class="sub">Pedreiro, pintor, diarista, mecânico e mais de 40 tipos de serviço. Converse, combine o valor e agende tudo em um só lugar.</p>
+      <div class="hero-popular">
+        <span class="hp-label">Populares</span>
+        <button class="hp-chip" data-cat="domestico" type="button">Diarista</button>
+        <button class="hp-chip" data-cat="pedreiro" type="button">Pedreiro</button>
+        <button class="hp-chip" data-cat="pintor" type="button">Pintor</button>
+        <button class="hp-chip" data-cat="eletricista" type="button">Eletricista</button>
+        <button class="hp-chip" data-cat="encanador" type="button">Encanador</button>
+        <button class="hp-chip" data-cat="mecanico" type="button">Mecânico</button>
+      </div>
+      <div class="hero-cta">
+        <button class="btn btn-primary js-pro-signup" id="btn-signup" type="button">Sou profissional, quero anunciar</button>
+        <a href="#" class="hero-pro-link" id="btn-pro-area">Já sou cadastrado: ver minhas conversas</a>
+      </div>
+    </div>
+    <div class="hero-media" id="hero-media" aria-hidden="true">
+      <div class="hero-photo" id="hero-photo">
+        <div class="hero-tiles">
+          <span>🧱</span><span>🎨</span><span>🧹</span><span>🔧</span><span>💡</span><span>🚰</span>
+        </div>
+      </div>
     </div>
   </div>
+  <ul class="trust-strip">
+    <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7 3v5c0 4.5-3 8.2-7 10-4-1.8-7-5.5-7-10V6l7-3z"/><path d="M8.8 12.2l2.2 2.2 4.2-4.4"/></svg><div><b>Identidade verificada</b><span>Documento e selfie conferidos pela nossa equipe</span></div></li>
+    <li><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10.5" width="14" height="9.5" rx="2"/><path d="M8 10.5V8a4 4 0 018 0v2.5"/></svg><div><b>Pagamento protegido</b><span>O valor só é liberado quando você confirma o serviço</span></div></li>
+    <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.8 6.8 19.6l1-5.8-4.3-4.1 5.9-.9L12 3.5z"/></svg><div><b>Avaliações reais</b><span>Só quem contratou e concluiu o serviço pode avaliar</span></div></li>
+  </ul>
 </header>
 
 <main>
@@ -262,8 +291,8 @@
   <!-- STEP 1: escolha da categoria -->
   <section id="step-categories">
     <div class="step-head">
-      <h2>Qual serviço você precisa?</h2>
-      <p>Escolha uma categoria abaixo ou use a busca no topo da página.</p>
+      <h2>Serviços mais procurados</h2>
+      <p>Escolha uma categoria ou use a busca no topo para ver todos os tipos de serviço.</p>
     </div>
     <p class="cat-hint" id="cat-hint"></p>
     <div class="cat-grid" id="cat-grid"></div>
@@ -335,8 +364,8 @@
         <div class="photo-preview" id="f-foto-preview">📷</div>
         <div>
           <label class="photo-upload-btn" for="f-foto">Adicionar foto de perfil</label>
-          <input type="file" id="f-foto" accept="image/*" style="display:none;">
-          <div class="field-hint">Prévia local por enquanto: a foto de perfil ainda não é enviada ao servidor.</div>
+          <input type="file" id="f-foto" accept="image/jpeg,image/png,image/webp" style="display:none;">
+          <div class="field-hint">JPG, PNG ou WebP. A localização (GPS) da foto é removida automaticamente.</div>
         </div>
       </div>
 
@@ -540,6 +569,14 @@
           <label>Comentário (opcional)</label>
           <textarea id="review-comment" placeholder="Conte como foi sua experiência..."></textarea>
         </div>
+        <div class="photo-upload-row">
+          <div class="photo-preview small" id="review-photo-preview">📷</div>
+          <div>
+            <label class="photo-upload-btn" for="review-photo">Anexar foto do resultado</label>
+            <input type="file" id="review-photo" accept="image/jpeg,image/png,image/webp" style="display:none;">
+            <div class="field-hint">Opcional. Outros clientes poderão ver a foto no perfil do profissional.</div>
+          </div>
+        </div>
         <button class="btn btn-primary drawer-submit" id="btn-submit-review">Enviar avaliação</button>
       </div>
 
@@ -589,10 +626,10 @@
       <div class="identity-box" id="identity-box"></div>
 
       <div class="portfolio-manage">
-        <div class="portfolio-label">Meu portfólio (prévia local, ainda não é enviado ao servidor)</div>
+        <div class="portfolio-label">Meu portfólio (os clientes veem estas fotos no chat)</div>
         <div class="portfolio-thumbs" id="portfolio-manage-thumbs"></div>
         <label class="photo-upload-btn small" for="portfolio-upload">+ Adicionar foto de trabalho</label>
-        <input type="file" id="portfolio-upload" accept="image/*" style="display:none;">
+        <input type="file" id="portfolio-upload" accept="image/jpeg,image/png,image/webp" style="display:none;">
       </div>
 
       <div class="inbox-list" id="inbox-list"></div>
@@ -641,11 +678,68 @@
 
 </main>
 
-<footer>
-  Ambiente de testes · perfis marcados como "demonstração" são exemplos · pagamentos simulados, nenhum dinheiro é movimentado.
-  <div class="footer-links">
-    <a href="#" id="footer-terms">Termos de uso</a>
-    <a href="#" id="footer-privacy">Política de Privacidade</a>
+<div id="home-extra">
+  <section class="band band-light" id="como-funciona">
+    <div class="band-inner">
+      <h2 class="band-title">Como funciona</h2>
+      <p class="band-sub">Do primeiro contato à avaliação, tudo acontece aqui dentro.</p>
+      <ol class="steps3">
+        <li><span class="step-n">1</span><h3>Escolha o serviço</h3><p>Busque pelo nome ou navegue pelas categorias. Compare avaliações, especialidades e região.</p></li>
+        <li><span class="step-n">2</span><h3>Converse e combine</h3><p>Tire dúvidas pelo chat, peça orçamento e marque dia e horário sem sair do site.</p></li>
+        <li><span class="step-n">3</span><h3>Pague com segurança</h3><p>O valor fica retido e só é liberado ao profissional quando você confirma que o serviço foi feito. Depois, avalie.</p></li>
+      </ol>
+    </div>
+  </section>
+
+  <section class="band band-navy" id="seguranca">
+    <div class="band-inner">
+      <h2 class="band-title">Segurança para os dois lados</h2>
+      <p class="band-sub">Entrar na casa de alguém ou contratar um desconhecido exige confiança. Por isso criamos regras claras.</p>
+      <div class="safe-grid">
+        <div class="safe-item"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5.5" width="17" height="13" rx="2.2"/><circle cx="9" cy="11" r="2"/><path d="M6.2 15.6c.7-1.4 1.7-2 2.8-2s2.1.6 2.8 2M14 10h4M14 13h3"/></svg><h3>Identidade verificada</h3><p>O profissional envia documento e selfie. Uma pessoa da nossa equipe confere antes de liberar o selo.</p></div>
+        <div class="safe-item"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10.5" width="14" height="9.5" rx="2"/><path d="M8 10.5V8a4 4 0 018 0v2.5"/></svg><h3>Pagamento retido</h3><p>O dinheiro fica guardado até o serviço terminar. Se algo der errado, você abre uma disputa.</p></div>
+        <div class="safe-item"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 21V4M6 5h11l-2 3.5 2 3.5H6"/></svg><h3>Denúncia e bloqueio</h3><p>Qualquer pessoa pode denunciar ou bloquear. Contas com várias denúncias graves são suspensas até a análise.</p></div>
+        <div class="safe-item"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7 3v5c0 4.5-3 8.2-7 10-4-1.8-7-5.5-7-10V6l7-3z"/><path d="M12 9.5v4M12 16v.1"/></svg><h3>Seus dados protegidos</h3><p>O CPF é criptografado, as fotos não guardam localização e você pode excluir sua conta quando quiser.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="band band-coral" id="para-profissionais">
+    <div class="band-inner cta-row">
+      <div>
+        <h2 class="band-title">Você tem um ofício?</h2>
+        <p class="band-sub">Cadastre-se, confirme sua identidade e comece a receber pedidos de clientes da sua região.</p>
+      </div>
+      <button class="btn btn-white js-pro-signup" type="button">Cadastrar como profissional</button>
+    </div>
+  </section>
+</div>
+
+<footer class="site-footer">
+  <div class="footer-inner">
+    <div class="footer-brand">
+      <div class="footer-logo"><svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#E5533D"/><path d="M9 16.5l4.8 4.8L23 11.5" fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg> Serviço <b>Certo</b></div>
+      <p>Conectamos clientes a profissionais autônomos de confiança.</p>
+    </div>
+    <div class="footer-col">
+      <h4>Para clientes</h4>
+      <a href="#como-funciona" id="footer-how">Como funciona</a>
+      <a href="#seguranca" id="footer-safe">Segurança</a>
+      <a href="#" id="footer-support">Falar com o suporte</a>
+    </div>
+    <div class="footer-col">
+      <h4>Para profissionais</h4>
+      <a href="#" class="js-pro-signup">Cadastre-se</a>
+      <a href="#" id="footer-pro-area">Área do profissional</a>
+    </div>
+    <div class="footer-col">
+      <h4>Institucional</h4>
+      <a href="#" id="footer-terms">Termos de uso</a>
+      <a href="#" id="footer-privacy">Política de Privacidade</a>
+    </div>
+  </div>
+  <div class="footer-legal">
+    Ambiente de testes: perfis marcados como "demonstração" são exemplos, e os pagamentos são simulados (nenhum dinheiro é movimentado).
   </div>
 </footer>
 
