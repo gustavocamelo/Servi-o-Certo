@@ -911,6 +911,13 @@ document.querySelectorAll(".hp-chip[data-cat]").forEach(ch=>{
   if(fp) fp.addEventListener("click", (e)=>{ e.preventDefault(); openProArea(); });
 }
 loadHeroPhoto();
+document.getElementById("hero-search").addEventListener("submit", (e)=>{
+  e.preventDefault();
+  const v = document.getElementById("hero-search-input").value.trim();
+  const top = document.getElementById("topbar-search-input");
+  top.value = v; top.dispatchEvent(new Event("input", {bubbles:true}));
+  document.getElementById("step-categories").scrollIntoView({behavior:"smooth", block:"start"});
+});
 document.getElementById("btn-signup-back").addEventListener("click", ()=> showSection("step-categories"));
 document.getElementById("btn-signup-done").addEventListener("click", ()=> showSection("step-categories"));
 
