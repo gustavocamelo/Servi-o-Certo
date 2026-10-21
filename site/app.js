@@ -871,8 +871,7 @@ const signupData = { categorias:{} }; // { catId: Set(especialidades) }
 
 function showSection(id){
   document.getElementById("hero-header").style.display = "none";
-  document.getElementById("home-extra").style.display = "none";
-  ["step-categories","step-listing","step-signup","step-chat","step-pro-inbox","step-messages","step-faq","step-profile","step-requests","step-favorites","step-my-services","step-legal"].forEach(s=>{
+  ["step-categories","step-listing","step-signup","step-chat","step-pro-inbox","step-messages","step-info","step-faq","step-profile","step-requests","step-favorites","step-my-services","step-legal"].forEach(s=>{
     document.getElementById(s).style.display = (s === id) ? "block" : "none";
   });
   window.scrollTo(0, 0);
@@ -881,8 +880,7 @@ function showSection(id){
 
 function goHome(){
   document.getElementById("hero-header").style.display = "block";
-  document.getElementById("home-extra").style.display = "block";
-  ["step-listing","step-signup","step-chat","step-pro-inbox","step-messages","step-faq","step-profile","step-requests","step-favorites","step-my-services","step-legal"].forEach(s=>{
+  ["step-listing","step-signup","step-chat","step-pro-inbox","step-messages","step-info","step-faq","step-profile","step-requests","step-favorites","step-my-services","step-legal"].forEach(s=>{
     document.getElementById(s).style.display = "none";
   });
   document.getElementById("step-categories").style.display = "block";
@@ -903,18 +901,6 @@ document.querySelectorAll(".js-pro-signup").forEach(el=>{
   el.addEventListener("click", (e)=>{ e.preventDefault(); startProSignup(); });
 });
 
-// Âncoras da página inicial (Como funciona / Segurança)
-function scrollToHome(anchorId){
-  if(document.getElementById("home-extra").style.display === "none") goHome();
-  setTimeout(()=>{
-    const t = document.getElementById(anchorId);
-    if(t) t.scrollIntoView({behavior:"smooth", block:"start"});
-  }, 60);
-}
-[["link-how","como-funciona"],["footer-how","como-funciona"],["footer-safe","seguranca"]].forEach(([id,target])=>{
-  const el = document.getElementById(id);
-  if(el) el.addEventListener("click", (e)=>{ e.preventDefault(); scrollToHome(target); });
-});
 document.querySelectorAll(".hp-chip[data-cat]").forEach(ch=>{
   ch.addEventListener("click", ()=>{ if(categories.some(c=>c.id===ch.dataset.cat)) openCategory(ch.dataset.cat); });
 });
@@ -1915,6 +1901,8 @@ document.getElementById("btn-profile-back").addEventListener("click", ()=>{
 function openFromHash(){
   const m = /^#perfil-(\d+)$/.exec(location.hash);
   if(m) openProfile(parseInt(m[1]), true);
+  const i = /^#info-([a-z-]+)$/.exec(location.hash);
+  if(i) openInfo(i[1]);
 }
 window.addEventListener("hashchange", openFromHash);
 
@@ -2156,6 +2144,81 @@ document.getElementById("btn-reset-confirm").addEventListener("click", async ()=
     leaveResetPane();
   }catch(e){ setErrorText("err-reset", e.message); document.getElementById("err-reset").classList.add("show"); }
 });
+
+// ======================================================================
+// Páginas informativas (Como funciona, Segurança, Para profissionais, Sobre)
+// ======================================================================
+const infoPages = {
+  "como-funciona": { title:"Como funciona", html:`
+    <p class="info-lead">Do primeiro contato à avaliação, tudo acontece em um só lugar, com pagamento protegido.</p>
+    <div class="info-grid">
+      <div class="info-col"><h3>Para quem precisa de um serviço</h3>
+        <ol class="info-steps">
+          <li><b>Escolha o serviço.</b> Busque pelo nome ou navegue pelas áreas: reformas, casa e limpeza, autos, beleza e outras.</li>
+          <li><b>Compare os profissionais.</b> Veja avaliações, fotos de trabalhos, dias de atendimento e os selos de identidade e antecedentes.</li>
+          <li><b>Peça orçamento ou converse.</b> Descreva o que precisa (pode anexar foto) e receba propostas, ou chame direto um profissional pelo chat.</li>
+          <li><b>Agende e pague pela plataforma.</b> O valor fica retido e só é liberado quando você confirmar que o serviço foi feito.</li>
+          <li><b>Avalie.</b> Sua nota ajuda os próximos clientes. Se algo deu errado, abra uma disputa antes de liberar o pagamento.</li>
+        </ol></div>
+      <div class="info-col"><h3>Para profissionais</h3>
+        <ol class="info-steps">
+          <li><b>Cadastre-se.</b> É preciso ter 18 anos ou mais, CPF e confirmar o e-mail.</li>
+          <li><b>Seja verificado.</b> Envie documento e selfie (e, se quiser, a certidão de antecedentes) para ganhar os selos de confiança.</li>
+          <li><b>Monte seu perfil.</b> Foto, especialidades, fotos de trabalhos e dias e horários de atendimento. Você ganha um link próprio para divulgar.</li>
+          <li><b>Receba pedidos e converse.</b> Responda pedidos de orçamento da sua área e combine detalhes pelo chat.</li>
+          <li><b>Receba pelo trabalho feito.</b> Quando o cliente confirma, o valor é liberado, já descontada a comissão de 10%.</li>
+        </ol></div>
+    </div>
+    <p class="info-note">Neste ambiente de testes o pagamento é simulado e nenhum dinheiro é movimentado.</p>` },
+  "seguranca": { title:"Segurança", html:`
+    <p class="info-lead">Entrar na casa de alguém ou contratar um desconhecido exige confiança. Por isso criamos regras claras para os dois lados.</p>
+    <div class="info-cards">
+      <div class="info-card"><h3>Identidade verificada</h3><p>O profissional envia documento (RG ou CNH) e uma selfie. Uma pessoa da nossa equipe confere antes de liberar o selo.</p></div>
+      <div class="info-card"><h3>Antecedentes criminais</h3><p>O profissional pode anexar a certidão de antecedentes. Quando a equipe confere, o perfil ganha o selo "Antecedentes verificados".</p></div>
+      <div class="info-card"><h3>Pagamento retido</h3><p>O dinheiro fica guardado até o serviço terminar. O profissional só recebe depois que o cliente confirma.</p></div>
+      <div class="info-card"><h3>Disputas</h3><p>Se o serviço não saiu como combinado, o cliente abre uma disputa. O pagamento continua retido até a nossa equipe decidir entre liberar ou devolver.</p></div>
+      <div class="info-card"><h3>Denúncia e bloqueio</h3><p>Qualquer pessoa pode denunciar ou bloquear outra. Contas com várias denúncias graves são suspensas até a análise.</p></div>
+      <div class="info-card"><h3>Seus dados protegidos</h3><p>O CPF é guardado criptografado, as fotos enviadas perdem os dados de localização, e documentos de identidade só são vistos pela equipe de verificação. Você pode excluir sua conta quando quiser.</p></div>
+    </div>
+    <h3 class="info-h3">Dicas para se proteger</h3>
+    <ul class="info-list">
+      <li>Combine e pague sempre pela plataforma. Pagamentos por fora não têm retenção nem disputa.</li>
+      <li>Confira os selos e as avaliações antes de contratar.</li>
+      <li>Nunca compartilhe senhas nem códigos recebidos por e-mail. A equipe do Serviço Certo nunca pede isso.</li>
+      <li>Desconfiou de algo? Use "Denunciar" no chat.</li>
+    </ul>` },
+  "profissionais": { title:"Anuncie seus serviços", html:`
+    <p class="info-lead">Receba pedidos de clientes da sua região sem pagar para aparecer e sem pagar para conversar.</p>
+    <div class="info-cards">
+      <div class="info-card"><h3>Só paga quando ganha</h3><p>Cadastro, perfil, conversas e propostas são grátis. A comissão é de 10% e só incide sobre serviços concluídos e pagos pela plataforma.</p></div>
+      <div class="info-card"><h3>Pedidos de orçamento</h3><p>Clientes descrevem o que precisam. Você vê os pedidos da sua categoria, com prioridade para a sua cidade, e responde com sua proposta.</p></div>
+      <div class="info-card"><h3>Perfil com link próprio</h3><p>Divulgue seu perfil no WhatsApp e no Instagram, com fotos de trabalhos, avaliações e seus dias de atendimento.</p></div>
+      <div class="info-card"><h3>Selos de confiança</h3><p>Identidade e antecedentes verificados aumentam a confiança do cliente e ajudam você a fechar mais serviços.</p></div>
+    </div>
+    <h3 class="info-h3">Exemplo de como o pagamento funciona</h3>
+    <p>Serviço combinado por <b>R$ 200,00</b>. O cliente paga pela plataforma e o valor fica retido. Quando ele confirma o serviço, você recebe <b>R$ 180,00</b> e a plataforma fica com R$ 20,00 (10%). Você acompanha tudo no painel de ganhos.</p>
+    <h3 class="info-h3">O que você precisa</h3>
+    <ul class="info-list"><li>Ter 18 anos ou mais e CPF válido.</li><li>Confirmar seu e-mail.</li><li>Enviar documento e selfie para a verificação de identidade.</li></ul>
+    <div class="info-cta"><button class="btn btn-primary js-pro-signup" type="button">Cadastrar como profissional</button> <button class="btn btn-ghost" id="info-pro-area" type="button">Já tenho cadastro</button></div>` },
+  "sobre": { title:"Sobre o Serviço Certo", html:`
+    <p class="info-lead">Conectamos clientes a profissionais autônomos de confiança.</p>
+    <p>Muita gente que presta serviços de qualidade vive de indicação, e quem precisa de um pedreiro, uma diarista ou um eletricista nem sempre sabe em quem confiar. O Serviço Certo junta os dois lados com verificação de identidade, avaliações de clientes reais e pagamento protegido.</p>
+    <p>Nosso modelo é simples: o profissional não paga para aparecer nem para conversar. A plataforma só recebe uma comissão quando o serviço é concluído.</p>
+    <p class="info-note">O site está em fase de testes. Perfis marcados como "demonstração" são exemplos, e os pagamentos são simulados. Sugestões e dúvidas são bem-vindas pelo "Falar com o suporte".</p>` },
+};
+function openInfo(key){
+  const pg = infoPages[key]; if(!pg) return;
+  document.getElementById("info-body").innerHTML = `<h2>${pg.title}</h2>${pg.html}`;
+  showSection("step-info");
+  try{ history.replaceState(null, "", "#info-" + key); }catch(_){ /* */ }
+  const pa = document.getElementById("info-pro-area");
+  if(pa) pa.addEventListener("click", openProArea);
+  document.querySelectorAll("#info-body .js-pro-signup").forEach(el=> el.addEventListener("click", (e)=>{ e.preventDefault(); startProSignup(); }));
+}
+document.querySelectorAll("[data-info]").forEach(el=> el.addEventListener("click", (e)=>{ e.preventDefault(); openInfo(el.dataset.info); }));
+document.getElementById("link-how").addEventListener("click", (e)=>{ e.preventDefault(); openInfo("como-funciona"); });
+document.getElementById("footer-quote").addEventListener("click", (e)=>{ e.preventDefault(); openRequests(); });
+document.getElementById("btn-info-back").addEventListener("click", ()=>{ try{ history.replaceState(null, "", location.pathname); }catch(_){ /* */ } goHome(); });
 
 // ---------- Ícone de conversas + notificação de mensagens novas ----------
 function setChatBadge(n){

@@ -244,7 +244,7 @@
   </div>
 
   <div class="topbar-actions">
-    <a href="#como-funciona" class="top-link" id="link-how">Como funciona</a>
+    <a href="#" class="top-link" id="link-how">Como funciona</a>
     <button class="top-link js-pro-signup" type="button">Seja um profissional</button>
     <div class="account-wrap">
       <button class="account-btn" id="btn-account">
@@ -696,6 +696,11 @@
   </section>
 
   <!-- STEP 6: meus serviços (histórico do cliente) -->
+  <section id="step-info" style="display:none;">
+    <button class="btn-link" id="btn-info-back">← Voltar para o início</button>
+    <article class="info-page" id="info-body"></article>
+  </section>
+
   <section id="step-faq" style="display:none;">
     <button class="btn-link" id="btn-faq-back">← Voltar para o início</button>
     <div class="form-card" style="margin-top:16px; max-width:760px;">
@@ -771,43 +776,6 @@
 
 </main>
 
-<div id="home-extra">
-  <section class="band band-light" id="como-funciona">
-    <div class="band-inner">
-      <h2 class="band-title">Como funciona</h2>
-      <p class="band-sub">Do primeiro contato à avaliação, tudo acontece aqui dentro.</p>
-      <ol class="steps3">
-        <li><span class="step-n">1</span><h3>Escolha o serviço</h3><p>Busque pelo nome ou navegue pelas categorias. Compare avaliações, especialidades e região.</p></li>
-        <li><span class="step-n">2</span><h3>Converse e combine</h3><p>Tire dúvidas pelo chat, peça orçamento e marque dia e horário sem sair do site.</p></li>
-        <li><span class="step-n">3</span><h3>Pague com segurança</h3><p>O valor fica retido e só é liberado ao profissional quando você confirma que o serviço foi feito. Depois, avalie.</p></li>
-      </ol>
-    </div>
-  </section>
-
-  <section class="band band-navy" id="seguranca">
-    <div class="band-inner">
-      <h2 class="band-title">Segurança para os dois lados</h2>
-      <p class="band-sub">Entrar na casa de alguém ou contratar um desconhecido exige confiança. Por isso criamos regras claras.</p>
-      <div class="safe-grid">
-        <div class="safe-item"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5.5" width="17" height="13" rx="2.2"/><circle cx="9" cy="11" r="2"/><path d="M6.2 15.6c.7-1.4 1.7-2 2.8-2s2.1.6 2.8 2M14 10h4M14 13h3"/></svg><h3>Identidade verificada</h3><p>O profissional envia documento e selfie. Uma pessoa da nossa equipe confere antes de liberar o selo.</p></div>
-        <div class="safe-item"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10.5" width="14" height="9.5" rx="2"/><path d="M8 10.5V8a4 4 0 018 0v2.5"/></svg><h3>Pagamento retido</h3><p>O dinheiro fica guardado até o serviço terminar. Se algo der errado, você abre uma disputa.</p></div>
-        <div class="safe-item"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 21V4M6 5h11l-2 3.5 2 3.5H6"/></svg><h3>Denúncia e bloqueio</h3><p>Qualquer pessoa pode denunciar ou bloquear. Contas com várias denúncias graves são suspensas até a análise.</p></div>
-        <div class="safe-item"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7 3v5c0 4.5-3 8.2-7 10-4-1.8-7-5.5-7-10V6l7-3z"/><path d="M12 9.5v4M12 16v.1"/></svg><h3>Seus dados protegidos</h3><p>O CPF é criptografado, as fotos não guardam localização e você pode excluir sua conta quando quiser.</p></div>
-      </div>
-    </div>
-  </section>
-
-  <section class="band band-coral" id="para-profissionais">
-    <div class="band-inner cta-row">
-      <div>
-        <h2 class="band-title">Você tem um ofício?</h2>
-        <p class="band-sub">Cadastre-se, confirme sua identidade e comece a receber pedidos de clientes da sua região.</p>
-      </div>
-      <button class="btn btn-white js-pro-signup" type="button">Cadastrar como profissional</button>
-    </div>
-  </section>
-</div>
-
 <footer class="site-footer">
   <div class="footer-inner">
     <div class="footer-brand">
@@ -816,18 +784,21 @@
     </div>
     <div class="footer-col">
       <h4>Para clientes</h4>
-      <a href="#como-funciona" id="footer-how">Como funciona</a>
-      <a href="#seguranca" id="footer-safe">Segurança</a>
+      <a href="#" data-info="como-funciona">Como funciona</a>
+      <a href="#" data-info="seguranca">Segurança</a>
+      <a href="#" id="footer-quote">Pedir orçamento</a>
       <a href="#" id="footer-faq">Perguntas frequentes</a>
       <a href="#" id="footer-support">Falar com o suporte</a>
     </div>
     <div class="footer-col">
       <h4>Para profissionais</h4>
+      <a href="#" data-info="profissionais">Como anunciar</a>
       <a href="#" class="js-pro-signup">Cadastre-se</a>
       <a href="#" id="footer-pro-area">Área do profissional</a>
     </div>
     <div class="footer-col">
       <h4>Institucional</h4>
+      <a href="#" data-info="sobre">Sobre o Serviço Certo</a>
       <a href="#" id="footer-terms">Termos de uso</a>
       <a href="#" id="footer-privacy">Política de Privacidade</a>
     </div>
