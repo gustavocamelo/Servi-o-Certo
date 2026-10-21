@@ -79,7 +79,7 @@ const categories = [
     ]
   },
   {
-    id:"domestico", icon:"🧹", name:"Empregado(a) doméstico(a)", featured:true,
+    id:"domestico", icon:"🧹", name:"Diarista", featured:true,
     specialties:["Diarista","Faxina pesada","Passadeira","Cozinheira(o)"],
     pros:[
       {name:"Maria Aparecida", role:"Diarista", loc:"Perdizes, São Paulo", tags:["Diarista"], rating:4.9, reviews:176, price:"R$ 150", unit:"/diária", review:"Super caprichosa, deixa a casa brilhando. Já é fixa aqui."},
@@ -412,6 +412,79 @@ const categories = [
     pros:[
       {name:"Fábio Henrique Souza", role:"Instalação de painéis solares", loc:"Santo Amaro, São Paulo", tags:["Instalação de painéis","Dimensionamento de sistema"], rating:4.9, reviews:41, price:"R$ 3.500", unit:"/instalação", review:"Fez o projeto todo e a conta de luz caiu quase 80%."},
       {name:"Leonardo Batista", role:"Manutenção e limpeza de painéis", loc:"Interlagos, São Paulo", tags:["Manutenção","Limpeza de painéis"], rating:4.7, reviews:18, price:"R$ 250", unit:"/atendimento", review:"Fez a limpeza anual dos painéis e a geração de energia melhorou."},
+    ]
+  },
+  {
+    id:"montador-moveis", icon:"🪑", name:"Montador de móveis",
+    specialties:["Guarda-roupa","Cozinha planejada","Móveis de escritório","Desmontagem"],
+    pros:[
+      {name:"Rogério Almeida", role:"Montagem de guarda-roupas e cozinhas", loc:"Tatuapé, São Paulo", tags:["Guarda-roupa","Cozinha planejada"], rating:4.8, reviews:92, price:"R$ 150", unit:"/serviço", review:"Montou o guarda-roupa inteiro em uma manhã, sem sobrar parafuso."},
+      {name:"Diego Martins", role:"Montador e desmontador", loc:"Santana, São Paulo", tags:["Desmontagem","Móveis de escritório"], rating:4.6, reviews:37, price:"R$ 120", unit:"/serviço", review:"Desmontou tudo pra mudança e montou no apartamento novo."},
+    ]
+  },
+  {
+    id:"mudancas", icon:"🚚", name:"Mudanças e carretos",
+    specialties:["Mudança residencial","Carreto","Guincho de móveis","Embalagem"],
+    pros:[
+      {name:"Cláudio Barbosa", role:"Carretos e pequenas mudanças", loc:"Vila Mariana, São Paulo", tags:["Carreto","Mudança residencial"], rating:4.7, reviews:118, price:"R$ 250", unit:"/frete", review:"Pontual e cuidadoso, nada chegou riscado."},
+      {name:"Valdir Nascimento", role:"Mudança residencial com ajudantes", loc:"Penha, São Paulo", tags:["Mudança residencial","Embalagem"], rating:4.5, reviews:41, price:"R$ 600", unit:"/mudança", review:"Equipe rápida, terminou antes do combinado."},
+    ]
+  },
+  {
+    id:"desentupidor", icon:"🪠", name:"Desentupidor",
+    specialties:["Pia e ralo","Vaso sanitário","Esgoto","Caixa de gordura"],
+    pros:[
+      {name:"Edson Pereira", role:"Desentupimento em geral", loc:"Mooca, São Paulo", tags:["Pia e ralo","Esgoto"], rating:4.8, reviews:76, price:"R$ 180", unit:"/atendimento", review:"Resolveu o entupimento da cozinha em meia hora."},
+      {name:"Marcos Vinícius", role:"Caixa de gordura e esgoto", loc:"Ipiranga, São Paulo", tags:["Caixa de gordura","Esgoto"], rating:4.6, reviews:29, price:"R$ 220", unit:"/atendimento", review:"Explicou a causa e deu dicas pra não repetir."},
+    ]
+  },
+  {
+    id:"limpeza-pos-obra", icon:"🧽", name:"Limpeza pós-obra",
+    specialties:["Apartamento","Casa","Comercial","Vidros e esquadrias"],
+    pros:[
+      {name:"Sandra Lopes", role:"Limpeza pós-obra residencial", loc:"Pinheiros, São Paulo", tags:["Apartamento","Vidros e esquadrias"], rating:4.9, reviews:58, price:"R$ 350", unit:"/serviço", review:"Tirou toda a poeira de obra, ficou pronto pra morar."},
+      {name:"Cleide Moraes", role:"Limpeza pós-obra e comercial", loc:"Jabaquara, São Paulo", tags:["Casa","Comercial"], rating:4.6, reviews:33, price:"R$ 400", unit:"/serviço", review:"Equipe caprichosa e organizada."},
+    ]
+  },
+  {
+    id:"cozinheira", icon:"👩‍🍳", name:"Cozinheira",
+    specialties:["Marmitas","Comida caseira","Cozinheira em casa","Festas pequenas"],
+    pros:[
+      {name:"Dona Neuza Campos", role:"Marmitas e comida caseira", loc:"Santo André, São Paulo", tags:["Marmitas","Comida caseira"], rating:4.9, reviews:134, price:"R$ 18", unit:"/marmita", review:"Tempero de casa, entrega no horário toda semana."},
+      {name:"Luciana Prado", role:"Cozinheira em casa", loc:"Butantã, São Paulo", tags:["Cozinheira em casa","Festas pequenas"], rating:4.7, reviews:48, price:"R$ 170", unit:"/diária", review:"Deixou a semana inteira de refeições pronta e organizada."},
+    ]
+  },
+  {
+    id:"assistencia-celular-pc", icon:"📱", name:"Assistência de celular e computador",
+    specialties:["Troca de tela","Formatação","Notebook","Redes e Wi-Fi"],
+    pros:[
+      {name:"Thiago Ribeiro", role:"Conserto de celulares", loc:"Centro, São Paulo", tags:["Troca de tela","Celular"], rating:4.7, reviews:201, price:"R$ 120", unit:"/serviço", review:"Trocou a tela na hora e deu garantia."},
+      {name:"Renato Faria", role:"Computadores, notebooks e redes", loc:"Saúde, São Paulo", tags:["Formatação","Notebook","Redes e Wi-Fi"], rating:4.8, reviews:87, price:"R$ 100", unit:"/visita", review:"Deixou o notebook rápido de novo e arrumou o Wi-Fi."},
+    ]
+  },
+  {
+    id:"cameras-seguranca", icon:"📹", name:"Câmeras e segurança eletrônica",
+    specialties:["Câmeras de vigilância","Alarme","Interfone","Portão eletrônico"],
+    pros:[
+      {name:"Ricardo Tavares", role:"Instalação de câmeras e alarmes", loc:"Lapa, São Paulo", tags:["Câmeras de vigilância","Alarme"], rating:4.8, reviews:64, price:"R$ 350", unit:"/instalação", review:"Instalou 4 câmeras e configurou o acesso pelo celular."},
+      {name:"Anderson Cruz", role:"Interfone e portão eletrônico", loc:"Itaquera, São Paulo", tags:["Interfone","Portão eletrônico"], rating:4.5, reviews:26, price:"R$ 200", unit:"/serviço", review:"Resolveu o portão que vivia travando."},
+    ]
+  },
+  {
+    id:"fotografo", icon:"📷", name:"Fotógrafo",
+    specialties:["Eventos","Retratos","Newborn","Imóveis"],
+    pros:[
+      {name:"Bianca Ferraz", role:"Fotografia de eventos e retratos", loc:"Vila Madalena, São Paulo", tags:["Eventos","Retratos"], rating:4.9, reviews:72, price:"R$ 500", unit:"/ensaio", review:"Fotos lindas e entregues no prazo."},
+      {name:"Henrique Dias", role:"Fotografia de imóveis", loc:"Moema, São Paulo", tags:["Imóveis"], rating:4.7, reviews:39, price:"R$ 250", unit:"/imóvel", review:"Fez as fotos do meu apartamento e vendeu mais rápido."},
+    ]
+  },
+  {
+    id:"eventos-festas", icon:"🎉", name:"Eventos e festas",
+    specialties:["Churrasqueiro","Garçom e copeira","Confeiteira(o)","DJ e som"],
+    pros:[
+      {name:"Joel Teixeira", role:"Churrasqueiro para eventos", loc:"Osasco, São Paulo", tags:["Churrasqueiro"], rating:4.8, reviews:95, price:"R$ 450", unit:"/evento", review:"Churrasco no ponto pra 40 pessoas."},
+      {name:"Patrícia Andrade", role:"Bolos e doces para festas", loc:"Vila Prudente, São Paulo", tags:["Confeiteira(o)"], rating:4.9, reviews:110, price:"R$ 220", unit:"/bolo", review:"Bolo lindo e delicioso, todo mundo elogiou."},
+      {name:"Fábio Lemos", role:"DJ e som para festas", loc:"Guarulhos, São Paulo", tags:["DJ e som"], rating:4.6, reviews:52, price:"R$ 700", unit:"/evento", review:"Animou a festa a noite toda."},
     ]
   },
 ];
