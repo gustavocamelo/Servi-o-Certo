@@ -57,3 +57,9 @@ Termos de uso e política de privacidade são modelos e precisam de revisão jur
 - **Pedido de orçamento:** o cliente descreve o serviço; profissionais da categoria veem (só primeiro nome e bairro) e respondem com proposta, que vira conversa no chat.
 - **Perfil público:** cada profissional tem um link compartilhável (`/#perfil-ID`) com fotos, avaliações e botão de contato.
 - **Favoritos** para clientes.
+
+## Outras funções
+- Recuperação de senha por e-mail, FAQ, filtro de identidade verificada, "Contratar de novo".
+- Profissional: dias e horários de atendimento, painel de ganhos, selo de antecedentes criminais (a equipe aprova em `/admin.html`).
+- Cliente: foto anexada ao pedido de orçamento (visível só ao dono e aos profissionais da categoria).
+- E-mail: configure `RESEND_API_KEY` e `MAIL_FROM` (veja `docs/hospedagem.md`).

@@ -628,7 +628,7 @@ async function mergeApiPros(cat){
   const byName = new Map(list.map(p => [p.name, p]));
   const merged = cat.pros.map(p => {
     const api = byName.get(p.name);
-    if(api){ p.apiId = api.id; p.demo = api.demo; p.identityVerified = api.identityVerified; p.avatarId = api.avatarId; byName.delete(p.name); }
+    if(api){ p.apiId = api.id; p.demo = api.demo; p.identityVerified = api.identityVerified; p.avatarId = api.avatarId; p.backgroundVerified = api.backgroundVerified; byName.delete(p.name); }
     return p;
   });
   for(const api of byName.values()){
@@ -637,7 +637,7 @@ async function mergeApiPros(cat){
       loc: [api.neighborhood, api.city].filter(Boolean).join(", "),
       tags: api.specialties ? api.specialties.split(",").map(s=>s.trim()).filter(Boolean) : [api.category],
       rating: api.rating || 0, reviews: api.reviewCount || 0, price: "A combinar", unit: "", review: "",
-      apiId: api.id, demo: false, identityVerified: api.identityVerified, avatarId: api.avatarId,
+      apiId: api.id, demo: false, identityVerified: api.identityVerified, backgroundVerified: api.backgroundVerified, avatarId: api.avatarId,
     });
   }
   currentPros = merged;
@@ -770,7 +770,7 @@ function renderCards(list){
       <div class="card-top">
         <div class="avatar${p.avatarId ? " has-img" : ""}">${avatarHtml(p.name, p.avatarId)}</div>
         <div class="who">
-          <div class="name">${esc(p.name)} ${p.identityVerified ? '<span class="verified-badge" title="Documento e selfie conferidos pela equipe">✓ Identidade verificada</span>' : ''}${p.demo ? '<span class="tag-demo" title="Perfil de exemplo, não é uma pessoa real">demonstração</span>' : ''}</div>
+          <div class="name">${esc(p.name)} ${p.identityVerified ? '<span class="verified-badge" title="Documento e selfie conferidos pela equipe">✓ Identidade verificada</span>' : ''}${p.backgroundVerified ? '<span class="verified-badge" title="Certidão de antecedentes criminais conferida pela equipe">✓ Antecedentes</span>' : ''}${p.demo ? '<span class="tag-demo" title="Perfil de exemplo, não é uma pessoa real">demonstração</span>' : ''}</div>
           <div class="role">${esc(p.role)}</div>
           <div class="loc">${esc(p.loc)}${p.demo ? ` <span class="distance">· ${proDistanceKm(p)} km</span>` : ""}</div>
           ${p.demo ? `<div class="member-since">No Serviço Certo desde ${proMemberSince(p)}</div>` : ""}
@@ -801,13 +801,14 @@ function applyFilters(){
   const name = document.getElementById("search-name").value.trim().toLowerCase();
   const minRating = parseFloat(document.getElementById("min-rating").value);
   const sortBy = document.getElementById("sort-by").value;
+  const onlyVerified = document.getElementById("only-verified").checked;
 
   let filtered = (currentPros.length ? currentPros : currentCategory.pros).filter(p=>{
     const matchSpec = activeSpecialty === "todas" || p.tags.includes(activeSpecialty);
     const matchLoc = !loc || p.loc.toLowerCase().includes(loc);
     const matchName = !name || p.name.toLowerCase().includes(name);
     const matchRating = p.rating >= minRating;
-    return matchSpec && matchLoc && matchName && matchRating;
+    return matchSpec && matchLoc && matchName && matchRating && (!onlyVerified || p.identityVerified);
   });
 
   if(sortBy === "rating") filtered = filtered.slice().sort((a,b)=> b.rating - a.rating);
@@ -845,6 +846,7 @@ function renderMapMock(list){
 });
 document.getElementById("min-rating").addEventListener("change", applyFilters);
 document.getElementById("sort-by").addEventListener("change", applyFilters);
+document.getElementById("only-verified").addEventListener("change", applyFilters);
 
 renderCategories();
 
@@ -870,7 +872,7 @@ const signupData = { categorias:{} }; // { catId: Set(especialidades) }
 function showSection(id){
   document.getElementById("hero-header").style.display = "none";
   document.getElementById("home-extra").style.display = "none";
-  ["step-categories","step-listing","step-signup","step-chat","step-pro-inbox","step-messages","step-profile","step-requests","step-favorites","step-my-services","step-legal"].forEach(s=>{
+  ["step-categories","step-listing","step-signup","step-chat","step-pro-inbox","step-messages","step-faq","step-profile","step-requests","step-favorites","step-my-services","step-legal"].forEach(s=>{
     document.getElementById(s).style.display = (s === id) ? "block" : "none";
   });
   window.scrollTo(0, 0);
@@ -880,7 +882,7 @@ function showSection(id){
 function goHome(){
   document.getElementById("hero-header").style.display = "block";
   document.getElementById("home-extra").style.display = "block";
-  ["step-listing","step-signup","step-chat","step-pro-inbox","step-messages","step-profile","step-requests","step-favorites","step-my-services","step-legal"].forEach(s=>{
+  ["step-listing","step-signup","step-chat","step-pro-inbox","step-messages","step-faq","step-profile","step-requests","step-favorites","step-my-services","step-legal"].forEach(s=>{
     document.getElementById(s).style.display = "none";
   });
   document.getElementById("step-categories").style.display = "block";
@@ -1674,6 +1676,9 @@ function openInboxView(){
   renderIdentityBox();
   loadInbox();
   loadProRequests();
+  renderBackgroundBox();
+  loadAvailabilityEditor();
+  loadEarnings();
 }
 
 async function loadInbox(){
@@ -1809,8 +1814,16 @@ async function renderMyServices(){
           <div class="meta">📅 ${fmtWhen(a.startsAt)} · ${money(a.priceCents)}${pay}</div>
         </div>
         <span class="my-service-status ${a.status === "completed" ? "avaliado" : "agendado"}">${apptLabels[a.status]}</span>
+        ${session.role === "client" && a.status === "completed" ? `<button class="btn btn-ghost btn-small rehire" type="button">Contratar de novo</button>` : ""}
       </div>`;
   }).join("");
+  list.querySelectorAll(".rehire").forEach(b=> b.addEventListener("click", async (e)=>{
+    e.stopPropagation();
+    const card = b.closest(".my-service-card");
+    await openChat({ apiId: parseInt(card.dataset.other), name: card.dataset.name, role:"", loc:"", price:"" });
+    document.getElementById("schedule-card").style.display = "block";
+    toast("Escolha a nova data e o valor para agendar de novo.");
+  }));
   list.querySelectorAll(".my-service-card").forEach(card=>{
     card.addEventListener("click", ()=>{
       const convId = parseInt(card.dataset.conv);
@@ -1852,7 +1865,7 @@ async function openProfile(id, fromHash){
       <div>
         <h2>${esc(pro.name)}</h2>
         <div class="pf-meta">${esc(pro.categories.join(" · ") || pro.category)}${place ? " · " + esc(place) : ""}</div>
-        <div class="pf-meta">${pro.identityVerified ? '<span class="verified-badge">✓ Identidade verificada</span> ' : ""}${pro.demo ? '<span class="tag-demo">demonstração</span>' : ""}</div>
+        <div class="pf-meta">${pro.identityVerified ? '<span class="verified-badge">✓ Identidade verificada</span> ' : ""}${pro.backgroundVerified ? '<span class="verified-badge">✓ Antecedentes verificados</span> ' : ""}${pro.demo ? '<span class="tag-demo">demonstração</span>' : ""}</div>
       </div>
       <div class="pf-actions">
         <button class="btn btn-primary" id="pf-contact" type="button">Contatar</button>
@@ -1865,6 +1878,7 @@ async function openProfile(id, fromHash){
       <div><b>${pro.completedServices}</b><span>serviços concluídos aqui</span></div>
       <div><b>${new Date(pro.memberSince).getFullYear()}</b><span>no Serviço Certo desde</span></div>
     </div>
+    <div class="pf-sec" id="pf-avail"></div>
     ${pro.specialties ? `<div class="pf-sec"><h4>Especialidades</h4><div class="tags">${pro.specialties.split(",").map(t=>`<span class="tag">${esc(t.trim())}</span>`).join("")}</div></div>` : ""}
     ${pro.bio && pro.bio !== pro.specialties ? `<div class="pf-sec"><h4>Sobre</h4><p>${esc(pro.bio)}</p></div>` : ""}
     <div class="pf-sec"><h4>Fotos de trabalhos</h4>${photos.length ? `<div class="pf-photos">${photos.map(p=>`<a href="${photoUrl(p.photoId)}" target="_blank" rel="noopener"><img src="${photoUrl(p.photoId)}" alt="Trabalho de ${esc(pro.name)}" loading="lazy"></a>`).join("")}</div>` : '<p class="field-hint">Ainda não publicou fotos.</p>'}</div>
@@ -1886,6 +1900,10 @@ async function openProfile(id, fromHash){
   document.getElementById("pf-contact").addEventListener("click", ()=>{
     openChat({ name: pro.name, apiId: pro.id, avatarId: pro.avatarId, role: pro.specialties || pro.category, loc: place, price: "" });
   });
+  API.get("/professionals/" + id + "/availability").then(r=>{
+    const el = document.getElementById("pf-avail");
+    if(el && r.days.length) el.innerHTML = `<h4>Atendimento</h4><p>${esc(availabilityText(r.days))}</p>`;
+  }).catch(()=>{});
   showSection("step-profile");
   try{ history.replaceState(null, "", "#perfil-" + id); }catch(_){ /* */ }
 }
@@ -1919,6 +1937,14 @@ document.getElementById("link-favorites").addEventListener("click", ()=>{ docume
 document.getElementById("btn-fav-back").addEventListener("click", ()=> showSection("step-categories"));
 
 // --- Pedidos de orçamento (cliente)
+let rqPhotoFile = null;
+document.getElementById("rq-photo").addEventListener("change", async (e)=>{
+  const f = e.target.files[0]; if(!f) return;
+  try{
+    rqPhotoFile = await prepareImage(f);
+    document.getElementById("rq-photo-preview").innerHTML = `<img src="${URL.createObjectURL(rqPhotoFile)}" alt="Foto do problema">`;
+  }catch(err){ toast(err.message, true); }
+});
 function openRequests(prefillCat){
   if(!mustBeClient("Entre ou crie sua conta para pedir orçamentos.")) return;
   const sel = document.getElementById("rq-cat");
@@ -1939,6 +1965,7 @@ async function loadMyRequests(){
     <div class="rq-item">
       <div class="rq-top"><span class="rq-cat">${esc(q.category)}</span><span>${fmtDay(q.at)} · <span class="rq-tag${q.status === "open" ? "" : " off"}">${label[q.status] || q.status}</span></span></div>
       <div class="rq-desc">${esc(q.description)}</div>
+      ${q.hasPhoto ? `<a href="/api/requests/${q.id}/photo" target="_blank" rel="noopener"><img class="rq-thumb" src="/api/requests/${q.id}/photo" alt="Foto do pedido"></a>` : ""}
       <div class="rq-actions">
         <span>${q.responses} ${q.responses === 1 ? "proposta recebida" : "propostas recebidas"}</span>
         ${q.responses ? `<button class="btn btn-primary btn-small rq-see" type="button">Ver propostas no chat</button>` : ""}
@@ -1955,8 +1982,11 @@ document.getElementById("btn-rq-send").addEventListener("click", async ()=>{
   if(description.length < 15){ setErrorText("err-rq-desc", "Descreva melhor o que você precisa (pelo menos 15 caracteres)."); document.getElementById("err-rq-desc").classList.add("show"); return; }
   setErrorText("err-rq-desc", "");
   try{
-    await API.post("/requests", { category: document.getElementById("rq-cat").value, description,
-      city: document.getElementById("rq-city").value.trim(), neighborhood: document.getElementById("rq-bairro").value.trim() });
+    const body = { category: document.getElementById("rq-cat").value, description,
+      city: document.getElementById("rq-city").value.trim(), neighborhood: document.getElementById("rq-bairro").value.trim() };
+    if(rqPhotoFile) body.photoUploadId = await API.upload(rqPhotoFile, "request");
+    await API.post("/requests", body);
+    rqPhotoFile = null; document.getElementById("rq-photo-preview").textContent = "📷";
     document.getElementById("rq-desc").value = "";
     toast("Pedido enviado. As propostas chegam nas suas conversas.");
     loadMyRequests();
@@ -1977,6 +2007,7 @@ async function loadProRequests(){
     <div class="rq-item" data-id="${q.id}">
       <div class="rq-top"><span class="rq-cat">${esc(q.category)}</span><span>${esc(q.client)}${q.neighborhood || q.city ? " · " + esc([q.neighborhood, q.city].filter(Boolean).join(", ")) : ""}${q.sameCity ? ' · <span class="rq-tag">na sua cidade</span>' : ""}</span></div>
       <div class="rq-desc">${esc(q.description)}</div>
+      ${q.hasPhoto ? `<a href="/api/requests/${q.id}/photo" target="_blank" rel="noopener"><img class="rq-thumb" src="/api/requests/${q.id}/photo" alt="Foto do pedido"></a>` : ""}
       ${q.answered ? '<span class="rq-tag off">Você já respondeu</span>' : `
       <div class="rq-resp"><input type="text" class="rq-msg" maxlength="500" placeholder="Sua proposta: quando pode ir, o que inclui...">
         <input type="number" class="rq-price" min="1" step="1" placeholder="R$ valor">
@@ -1994,6 +2025,137 @@ async function loadProRequests(){
     }catch(e){ toast(e.message, true); }
   }));
 }
+
+// ======================================================================
+// Disponibilidade, ganhos e antecedentes (profissional); FAQ; recuperar senha
+// ======================================================================
+const WEEKDAYS = ["Domingo","Segunda","Terça","Quarta","Quinta","Sexta","Sábado"];
+function availabilityText(days){
+  return days.slice().sort((a,b)=>a.weekday-b.weekday).map(d=> `${WEEKDAYS[d.weekday].slice(0,3)} ${d.from}h–${d.to}h`).join(" · ");
+}
+async function loadAvailabilityEditor(){
+  if(!session || session.role !== "pro") return;
+  let days = [];
+  try{ days = (await API.get("/professionals/" + session.id + "/availability")).days; }catch(_){ /* */ }
+  const by = new Map(days.map(d=>[d.weekday, d]));
+  const hours = Array.from({length:25}, (_,i)=>i);
+  const opt = (v, sel) => hours.map(h=>`<option value="${h}"${h === sel ? " selected" : ""}>${h}h</option>`).join("");
+  document.getElementById("avail-editor").innerHTML = [1,2,3,4,5,6,0].map(w=>{
+    const d = by.get(w);
+    return `<div class="avail-row" data-w="${w}"><label><input type="checkbox" class="av-on"${d ? " checked" : ""}> ${WEEKDAYS[w]}</label>
+      <select class="av-from">${opt(0, d ? d.from : 8)}</select> até <select class="av-to">${opt(0, d ? d.to : 18)}</select></div>`;
+  }).join("");
+}
+document.getElementById("btn-avail-save").addEventListener("click", async ()=>{
+  const days = [...document.querySelectorAll("#avail-editor .avail-row")].filter(r=>r.querySelector(".av-on").checked)
+    .map(r=>({ weekday: parseInt(r.dataset.w), from: parseInt(r.querySelector(".av-from").value), to: parseInt(r.querySelector(".av-to").value) }));
+  try{
+    const res = await fetch("/api/me/availability", { method:"PUT", headers:{ "content-type":"application/json" }, credentials:"same-origin", body: JSON.stringify({ days }) });
+    const data = await res.json().catch(()=>({}));
+    if(!res.ok) throw new Error(data.error || "Não foi possível salvar.");
+    toast("Disponibilidade salva.");
+  }catch(e){ toast(e.message, true); }
+});
+
+async function loadEarnings(){
+  const box = document.getElementById("earn-box");
+  let e;
+  try{ e = await API.get("/me/earnings"); }catch(_){ box.innerHTML = ""; return; }
+  const st = {released:"liberado", held:"retido", refunded:"devolvido"};
+  box.innerHTML = `
+    <div class="pf-stats" style="margin-top:0;">
+      <div><b>${money(e.releasedCents)}</b><span>já liberado pra você</span></div>
+      <div><b>${money(e.heldCents)}</b><span>retido até o cliente confirmar</span></div>
+      <div><b>${e.completedCount}</b><span>serviços concluídos</span></div>
+    </div>
+    <p class="field-hint" style="margin:0 0 8px;">Os valores já descontam a comissão de 10% (${money(e.feeCents)} no total até agora).</p>
+    ${e.items.length ? e.items.map(i=>`<div class="pf-review">${money(i.netCents)} · ${esc(i.client)} · <span class="rq-tag${i.status === "released" ? "" : " off"}">${st[i.status] || i.status}</span> <span class="by" style="display:inline;">${fmtDay(i.at)}</span></div>`).join("") : '<p class="field-hint">Nenhum pagamento ainda.</p>'}`;
+}
+
+function renderBackgroundBox(){
+  const box = document.getElementById("background-box");
+  if(!box || !session) return;
+  const st = session.backgroundStatus || "none";
+  const labels = { none:"Não enviada", pending:"Em análise", approved:"Verificados ✓", rejected:"Não aprovada" };
+  let body;
+  if(st === "approved") body = `<p style="margin:6px 0 0;">Seu perfil exibe o selo <strong>Antecedentes verificados</strong>.</p>`;
+  else if(st === "pending") body = `<p style="margin:6px 0 0;">Recebemos sua certidão. Nossa equipe está conferindo.</p>`;
+  else body = `
+    <p style="margin:6px 0 10px;">${st === "rejected" ? "Não conseguimos confirmar a certidão enviada. Envie uma nova. " : ""}Envie sua <strong>certidão de antecedentes criminais</strong> (emitida pela Polícia Federal ou pelo tribunal do seu estado, em PDF ou foto). Só a nossa equipe vê o arquivo. Clientes que escolhem profissionais com o selo confiam mais.</p>
+    <div class="field"><label>Certidão (PDF ou foto)</label><input type="file" id="bg-doc" accept="image/jpeg,image/png,image/webp,application/pdf"></div>
+    <div class="field-error" id="err-bg"></div>
+    <button class="btn btn-primary" id="btn-bg-send" type="button">Enviar para verificação</button>`;
+  box.innerHTML = `<h4>Antecedentes criminais <span class="identity-status ${st}">${labels[st]}</span></h4>${body}`;
+  const btn = document.getElementById("btn-bg-send");
+  if(btn) btn.addEventListener("click", async ()=>{
+    const f = document.getElementById("bg-doc").files[0];
+    if(!f){ setErrorText("err-bg", "Escolha o arquivo da certidão."); document.getElementById("err-bg").classList.add("show"); return; }
+    btn.disabled = true; btn.textContent = "Enviando...";
+    try{
+      const documentUploadId = await API.upload(f);
+      await API.post("/background", { documentUploadId });
+      await refreshSession(); renderBackgroundBox();
+      toast("Certidão enviada. Vamos conferir e avisar você.");
+    }catch(e){ btn.disabled = false; btn.textContent = "Enviar para verificação"; setErrorText("err-bg", e.message); document.getElementById("err-bg").classList.add("show"); }
+  });
+}
+
+// --- FAQ
+const faqItems = [
+  ["Pedir orçamento ou conversar com um profissional custa algo?", "Não. Pedir orçamento, conversar e receber propostas é grátis para o cliente e para o profissional. A plataforma cobra uma comissão de 10% do valor, descontada do pagamento do serviço, só quando o serviço é concluído."],
+  ["Como funciona o pagamento?", "O cliente paga pela plataforma e o valor fica retido. Só é liberado ao profissional quando o cliente confirma que o serviço foi feito. Se algo der errado, o cliente abre uma disputa e a nossa equipe analisa antes de liberar ou devolver. Neste ambiente de testes o pagamento é simulado."],
+  ["O que significa o selo \"Identidade verificada\"?", "O profissional enviou documento (RG ou CNH) e uma selfie, e a nossa equipe conferiu. O selo \"Antecedentes verificados\" significa que ele também enviou a certidão de antecedentes criminais, que foi conferida."],
+  ["Posso combinar e pagar fora da plataforma?", "Não recomendamos. Pagamentos por fora não têm retenção nem disputa, então você perde a proteção. O site avisa quando alguém tenta passar telefone ou combinar pagamento por fora."],
+  ["Como cancelo um serviço?", "Pelo chat, no painel do agendamento. Se o pagamento já estava retido e o serviço é cancelado antes de acontecer, o valor é devolvido ao cliente."],
+  ["O serviço não saiu como combinado. O que faço?", "Abra uma disputa no agendamento. O pagamento continua retido até a nossa equipe decidir."],
+  ["Como me torno profissional?", "Clique em \"Quero anunciar meus serviços\", preencha o cadastro e confirme seu e-mail. Depois, envie documento e selfie para ganhar o selo de identidade, adicione fotos de trabalhos e informe seus dias e horários."],
+  ["Meus dados estão seguros?", "O CPF é guardado criptografado, as fotos enviadas perdem dados de localização, e documentos de identidade só são vistos pela equipe de verificação. Você pode excluir sua conta quando quiser, no menu da sua conta."],
+  ["Esqueci minha senha.", "Na tela de login, toque em \"Esqueci minha senha\". Enviamos um código por e-mail para você criar uma nova senha."],
+  ["Denunciar ou bloquear alguém", "No chat há os botões \"Denunciar\" e \"Bloquear\". Contas com várias denúncias graves são suspensas até a análise."],
+];
+document.getElementById("faq-list").innerHTML = faqItems.map(([q,a])=>`<details class="faq-item"><summary>${esc(q)}</summary><p>${esc(a)}</p></details>`).join("");
+function openFaq(){ showSection("step-faq"); }
+document.getElementById("footer-faq").addEventListener("click", (e)=>{ e.preventDefault(); openFaq(); });
+document.getElementById("btn-faq-back").addEventListener("click", ()=> showSection("step-categories"));
+
+// --- Recuperar senha
+function showResetPane(){
+  authOverlay.classList.add("open");
+  document.querySelector(".auth-tabs").style.display = "none";
+  document.getElementById("auth-login-pane").style.display = "none";
+  document.getElementById("auth-signup-pane").style.display = "none";
+  document.getElementById("auth-reset-pane").style.display = "block";
+  document.getElementById("reset-step-1").style.display = "block";
+  document.getElementById("reset-step-2").style.display = "none";
+  document.getElementById("auth-title").textContent = "Recuperar senha";
+  document.getElementById("auth-sub").textContent = "Informe o e-mail da conta e criamos uma nova senha.";
+}
+function leaveResetPane(){
+  document.querySelector(".auth-tabs").style.display = "";
+  document.getElementById("auth-reset-pane").style.display = "none";
+  setAuthTab("login");
+}
+document.getElementById("link-forgot").addEventListener("click", (e)=>{ e.preventDefault(); showResetPane(); });
+document.getElementById("link-forgot-pro").addEventListener("click", (e)=>{ e.preventDefault(); showResetPane(); });
+document.getElementById("link-back-login").addEventListener("click", (e)=>{ e.preventDefault(); leaveResetPane(); });
+document.getElementById("btn-reset-send").addEventListener("click", async ()=>{
+  const email = document.getElementById("r-email").value.trim();
+  if(!email){ toast("Informe o e-mail da conta.", true); return; }
+  try{
+    const r = await API.post("/auth/forgot", { email });
+    document.getElementById("reset-step-1").style.display = "none";
+    document.getElementById("reset-step-2").style.display = "block";
+    if(r.devCode) toast("Modo de teste: seu código é " + r.devCode);
+  }catch(e){ toast(e.message, true); }
+});
+document.getElementById("btn-reset-confirm").addEventListener("click", async ()=>{
+  try{
+    await API.post("/auth/reset", { email: document.getElementById("r-email").value.trim(), code: document.getElementById("r-code").value.trim(), newPassword: document.getElementById("r-senha").value });
+    toast("Senha alterada. Entre com a nova senha.");
+    document.getElementById("r-code").value = ""; document.getElementById("r-senha").value = "";
+    leaveResetPane();
+  }catch(e){ setErrorText("err-reset", e.message); document.getElementById("err-reset").classList.add("show"); }
+});
 
 // ---------- Ícone de conversas + notificação de mensagens novas ----------
 function setChatBadge(n){

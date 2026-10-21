@@ -4,6 +4,7 @@ import { createApp } from './app.js';
 import fs from 'node:fs';
 import { openDb } from './db.js';
 import { seed } from '../scripts/seed.js';
+import { makeMailer } from './mailer.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const isProd = process.env.NODE_ENV === 'production';
@@ -22,6 +23,7 @@ if (process.env.SEED_DEMO === '1') {
   const n = seed(db, dataKey, path.resolve(here, '../../site/app.js'), '');
   if (n) console.log(`${n} perfis de demonstração criados.`);
 }
+const sendMail = makeMailer({ apiKey: process.env.RESEND_API_KEY, from: process.env.MAIL_FROM, isProd });
 const app = createApp({
   db,
   config: {
@@ -33,9 +35,13 @@ const app = createApp({
     siteDir: process.env.SITE_DIR || path.resolve(here, '../../site'),
     // Só em desenvolvimento: devolve o código de verificação na resposta (não há SMS/e-mail real ainda)
     echoCodes: !isProd && process.env.DEV_ECHO_CODES === '1',
+    sendMail,
     deliver: (channel, to, code) => {
-      if (!isProd) console.log(`[dev] código de ${channel} para ${to}: ${code}`);
-      // Produção: integrar provedor de e-mail (ex.: Resend, SES) e SMS (ex.: Twilio, Zenvia)
+      if (channel === 'email') {
+        sendMail({ to, subject: 'Seu código do Serviço Certo', text: `Seu código de verificação é ${code}. Ele vale por 10 minutos. Se não foi você, ignore este e-mail.` });
+      } else if (!isProd) {
+        console.log(`[dev] código de ${channel} para ${to}: ${code}`);
+      } // SMS: integrar provedor (ex.: Twilio, Zenvia)
     },
   },
 });

@@ -26,7 +26,15 @@ async function viewFile(id){
 }
 
 async function load(){
-  const [idn, rep, dis] = await Promise.all([api("GET","/identity"), api("GET","/reports"), api("GET","/disputes")]);
+  const [idn, rep, dis, bgr] = await Promise.all([api("GET","/identity"), api("GET","/reports"), api("GET","/disputes"), api("GET","/background")]);
+  const bgs = (await bgr.json()).submissions;
+  $("admin-background").innerHTML = bgs.length ? bgs.map(s => `
+    <div class="inbox-item" style="cursor:default;">
+      <div class="who"><div class="name">${esc(s.name)}</div>
+        <div class="preview"><button class="btn-link" data-file="${s.document_ref}">Ver certidão</button></div></div>
+      <button class="btn btn-primary" data-bg="${s.id}" data-approve-bg="1">Aprovar</button>
+      <button class="btn btn-ghost" data-bg="${s.id}" data-approve-bg="0">Recusar</button>
+    </div>`).join("") : `<div class="inbox-empty">Nada pendente.</div>`;
   const ids = (await idn.json()).submissions;
   $("admin-identity").innerHTML = ids.length ? ids.map(s => `
     <div class="inbox-item" style="cursor:default;">
@@ -57,7 +65,8 @@ document.addEventListener("click", async (e)=>{
   const t = e.target.closest("button"); if(!t) return;
   try{
     if(t.dataset.file){ await viewFile(t.dataset.file); return; }
-    if(t.dataset.approve !== undefined){ await api("POST", `/identity/${t.dataset.id}/decide`, { approve: t.dataset.approve === "1" }); toast("Feito."); await load(); }
+    if(t.dataset.bg){ await api("POST", `/background/${t.dataset.bg}/decide`, { approve: t.dataset.approveBg === "1" }); toast("Feito."); await load(); }
+    else if(t.dataset.approve !== undefined){ await api("POST", `/identity/${t.dataset.id}/decide`, { approve: t.dataset.approve === "1" }); toast("Feito."); await load(); }
     else if(t.dataset.report){
       await api("POST", `/reports/${t.dataset.report}/resolve`, { status: t.dataset.dismiss ? "dismissed" : "reviewed", suspend: t.dataset.suspend === "true" });
       toast("Feito."); await load();

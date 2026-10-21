@@ -181,6 +181,30 @@ export function openDb(path = ':memory:') {
     PRIMARY KEY (client_id, pro_id)
   );
 
+  CREATE TABLE IF NOT EXISTS password_resets (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    code_hash TEXT NOT NULL,
+    expires_at INTEGER NOT NULL,
+    attempts INTEGER NOT NULL DEFAULT 0,
+    used INTEGER NOT NULL DEFAULT 0
+  );
+  CREATE TABLE IF NOT EXISTS availability (
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    weekday INTEGER NOT NULL CHECK (weekday BETWEEN 0 AND 6),
+    from_hour INTEGER NOT NULL,
+    to_hour INTEGER NOT NULL,
+    PRIMARY KEY (user_id, weekday)
+  );
+  CREATE TABLE IF NOT EXISTS background_submissions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    document_ref TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'pending',
+    reviewed_at INTEGER,
+    created_at INTEGER NOT NULL
+  );
+
   CREATE TABLE IF NOT EXISTS audit_log (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     user_id INTEGER,
@@ -193,6 +217,8 @@ export function openDb(path = ':memory:') {
   for (const sql of [
     "ALTER TABLE uploads ADD COLUMN kind TEXT NOT NULL DEFAULT 'private'",
     'ALTER TABLE users ADD COLUMN avatar_upload_id INTEGER',
+    "ALTER TABLE users ADD COLUMN background_status TEXT NOT NULL DEFAULT 'none'",
+    'ALTER TABLE quote_requests ADD COLUMN photo_upload_id INTEGER',
     'ALTER TABLE reviews ADD COLUMN photo_upload_id INTEGER',
   ]) { try { db.exec(sql); } catch { /* coluna já existe */ } }
   return db;

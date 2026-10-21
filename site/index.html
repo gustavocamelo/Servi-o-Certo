@@ -109,6 +109,23 @@
           <div class="field-error" id="err-l-senha"></div>
         </div>
         <button class="btn btn-primary drawer-submit" id="btn-login" type="button">Entrar</button>
+        <p class="field-hint" style="margin-top:12px;"><a href="#" id="link-forgot" style="color:var(--primary-dark); font-weight:600;">Esqueci minha senha</a></p>
+      </div>
+
+      <div id="auth-reset-pane" style="display:none;">
+        <div id="reset-step-1">
+          <div class="field"><label for="r-email">E-mail da sua conta</label>
+            <input type="email" id="r-email" autocomplete="email" placeholder="seuemail@exemplo.com"></div>
+          <button class="btn btn-primary drawer-submit" id="btn-reset-send" type="button">Enviar código</button>
+        </div>
+        <div id="reset-step-2" style="display:none;">
+          <p class="field-hint" style="margin-top:0;">Se esse e-mail tiver conta, enviamos um código de 6 dígitos. Ele vale por 15 minutos.</p>
+          <div class="field"><label for="r-code">Código</label><input type="text" id="r-code" inputmode="numeric" maxlength="6" placeholder="000000"></div>
+          <div class="field"><label for="r-senha">Nova senha</label><input type="password" id="r-senha" autocomplete="new-password" placeholder="Mínimo 8 caracteres, com letras e números"></div>
+          <div class="field-error" id="err-reset"></div>
+          <button class="btn btn-primary drawer-submit" id="btn-reset-confirm" type="button">Criar nova senha</button>
+        </div>
+        <p class="field-hint" style="margin-top:12px;"><a href="#" id="link-back-login" style="color:var(--primary-dark); font-weight:600;">← Voltar para o login</a></p>
       </div>
 
       <div id="auth-signup-pane" style="display:none;">
@@ -322,6 +339,7 @@
           <option value="4">4.0+ estrelas</option>
           <option value="3.5">3.5+ estrelas</option>
         </select>
+        <label class="check-filter"><input type="checkbox" id="only-verified"> Só identidade verificada</label>
         <select id="sort-by">
           <option value="relevance">Mais relevantes</option>
           <option value="rating">Mais bem avaliados</option>
@@ -613,7 +631,7 @@
         <div class="field-error" id="err-pro-login-senha"></div>
       </div>
       <button class="btn btn-primary drawer-submit" id="btn-pro-login">Entrar</button>
-      <p class="field-hint" style="margin-top:14px;">Ainda não tem cadastro de profissional? <a href="#" id="link-go-signup" style="color:var(--primary); font-weight:600;">Cadastre-se aqui</a>.</p>
+      <p class="field-hint" style="margin-top:14px;"><a href="#" id="link-forgot-pro" style="color:var(--primary-dark); font-weight:600;">Esqueci minha senha</a><br>Ainda não tem cadastro de profissional? <a href="#" id="link-go-signup" style="color:var(--primary); font-weight:600;">Cadastre-se aqui</a>.</p>
     </div>
 
     <!-- Sub-tela 2: caixa de entrada -->
@@ -628,8 +646,17 @@
         <button class="btn-link" id="btn-pro-switch">Sair</button>
       </div>
 
-      <div class="identity-box" id="identity-box"></div>
+      <div class="portfolio-manage">
+        <div class="portfolio-label">Pedidos de orçamento na sua área</div>
+        <div id="pro-requests"></div>
+      </div>
 
+      <div class="inbox-list" id="inbox-list"></div>
+      <details class="pro-details" open><summary>Verificação de identidade e antecedentes</summary>
+        <div class="identity-box" id="identity-box"></div>
+        <div class="identity-box" id="background-box"></div>
+      </details>
+      <details class="pro-details"><summary>Meu portfólio de fotos</summary>
       <div class="portfolio-manage">
         <div class="portfolio-label">Meu portfólio (os clientes veem estas fotos no chat)</div>
         <div class="portfolio-thumbs" id="portfolio-manage-thumbs"></div>
@@ -637,12 +664,14 @@
         <input type="file" id="portfolio-upload" accept="image/jpeg,image/png,image/webp" style="display:none;">
       </div>
 
-      <div class="portfolio-manage">
-        <div class="portfolio-label">Pedidos de orçamento na sua área</div>
-        <div id="pro-requests"></div>
-      </div>
-
-      <div class="inbox-list" id="inbox-list"></div>
+      </details>
+      <details class="pro-details" id="avail-details"><summary>Dias e horários de atendimento</summary>
+        <div class="avail-editor" id="avail-editor"></div>
+        <button class="btn btn-primary btn-small" id="btn-avail-save" type="button">Salvar disponibilidade</button>
+      </details>
+      <details class="pro-details" id="earn-details"><summary>Meus ganhos</summary>
+        <div id="earn-box"></div>
+      </details>
     </div>
 
     <!-- Sub-tela 3: conversa aberta (visão do profissional) -->
@@ -667,6 +696,15 @@
   </section>
 
   <!-- STEP 6: meus serviços (histórico do cliente) -->
+  <section id="step-faq" style="display:none;">
+    <button class="btn-link" id="btn-faq-back">← Voltar para o início</button>
+    <div class="form-card" style="margin-top:16px; max-width:760px;">
+      <h3>Perguntas frequentes</h3>
+      <div id="faq-list"></div>
+      <p class="field-hint" style="margin-top:18px;">Não achou sua dúvida? Use "Falar com o suporte" no menu (os três pontinhos no topo).</p>
+    </div>
+  </section>
+
   <section id="step-profile" style="display:none;">
     <button class="btn-link" id="btn-profile-back">← Voltar</button>
     <div class="profile-card" id="profile-body"></div>
@@ -685,6 +723,10 @@
         <div class="field"><label for="rq-city">Cidade</label><input type="text" id="rq-city" maxlength="80" placeholder="São Carlos"></div>
         <div class="field"><label for="rq-bairro">Bairro</label><input type="text" id="rq-bairro" maxlength="80" placeholder="Centro"></div>
       </div>
+      <div class="field"><label>Foto do problema (opcional)</label>
+        <div class="photo-row"><div class="photo-preview small" id="rq-photo-preview">📷</div>
+          <div><label class="photo-upload-btn" for="rq-photo">Anexar foto</label>
+          <input type="file" id="rq-photo" accept="image/jpeg,image/png,image/webp" style="display:none;"></div></div></div>
       <p class="field-hint">Não coloque telefone, endereço completo ou outros dados pessoais. Combine os detalhes pelo chat.</p>
       <button class="btn btn-primary drawer-submit" id="btn-rq-send" type="button">Enviar pedido</button>
     </div>
@@ -776,6 +818,7 @@
       <h4>Para clientes</h4>
       <a href="#como-funciona" id="footer-how">Como funciona</a>
       <a href="#seguranca" id="footer-safe">Segurança</a>
+      <a href="#" id="footer-faq">Perguntas frequentes</a>
       <a href="#" id="footer-support">Falar com o suporte</a>
     </div>
     <div class="footer-col">

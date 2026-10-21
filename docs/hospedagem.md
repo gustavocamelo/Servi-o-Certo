@@ -26,3 +26,11 @@ No Render: serviço → **Settings** → **Custom Domains**. Depois atualize `AL
 
 ## Outras opções
 Fly.io e Railway também funcionam com o mesmo `Dockerfile`; ambos oferecem volumes persistentes. Lembre de montar o volume em `/data`.
+
+
+## E-mail (obrigatório para abrir ao público)
+Sem e-mail configurado, os códigos de verificação e de "esqueci minha senha" **não chegam** a ninguém.
+1. Crie uma conta em resend.com e verifique seu domínio (ou use o domínio de teste deles só para experimentar).
+2. Crie uma chave de API ("API Keys") e cole em `RESEND_API_KEY` nas variáveis do Render. Em `MAIL_FROM` coloque o remetente, por exemplo `Serviço Certo <nao-responda@seudominio.com.br>`.
+3. Salve. O serviço reinicia e passa a enviar e-mails. A chave nunca vai para o GitHub.
+SMS (verificação de telefone) ainda não está ligado a nenhum provedor.

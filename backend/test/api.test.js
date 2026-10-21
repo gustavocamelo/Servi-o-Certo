@@ -38,7 +38,7 @@ function client() {
     let json = null; try { json = await res.json(); } catch { /* */ }
     return { status: res.status, body: json };
   };
-  return { upload, get: (p, h) => call('GET', p, null, h), post: (p, b, h) => call('POST', p, b ?? {}, h), del: (p, b) => call('DELETE', p, b) };
+  return { upload, get: (p, h) => call('GET', p, null, h), post: (p, b, h) => call('POST', p, b ?? {}, h), del: (p, b) => call('DELETE', p, b), put: (p, b) => call('PUT', p, b ?? {}) };
 }
 
 const adminH = { 'x-admin-key': ADMIN };
@@ -488,4 +488,68 @@ test('favoritos e perfil público do profissional', async () => {
   assert.equal((await cl.c.get('/api/favorites')).body.favorites.length, 1);
   await cl.c.del(`/api/favorites/${pro.id}`);
   assert.equal((await cl.c.get('/api/favorites')).body.favorites.length, 0);
+});
+
+test('recuperar senha: código por e-mail, resposta igual para e-mail inexistente, senha nova funciona e derruba sessões', async () => {
+  const u = await signup('client');
+  const anon = client();
+  const ghost = await anon.post('/api/auth/forgot', { email: 'ninguem@exemplo.com' });
+  assert.equal(ghost.status, 200); assert.equal(ghost.body.devCode, undefined);
+  const f = await anon.post('/api/auth/forgot', { email: u.p.email });
+  assert.equal(f.status, 200); assert.ok(f.body.devCode);
+  assert.equal((await anon.post('/api/auth/reset', { email: u.p.email, code: '000000', newPassword: 'novaSenha99' })).status, 400);
+  assert.equal((await anon.post('/api/auth/reset', { email: u.p.email, code: f.body.devCode, newPassword: 'curta' })).status, 400);
+  assert.equal((await anon.post('/api/auth/reset', { email: u.p.email, code: f.body.devCode, newPassword: 'novaSenha99' })).status, 200);
+  assert.equal((await anon.post('/api/auth/reset', { email: u.p.email, code: f.body.devCode, newPassword: 'outraSenha88' })).status, 400); // código só vale uma vez
+  assert.equal((await u.c.get('/api/me')).status, 401); // sessão antiga caiu
+  assert.equal((await client().post('/api/auth/login', { identifier: u.p.email, password: u.p.password })).status, 401);
+  assert.equal((await client().post('/api/auth/login', { identifier: u.p.email, password: 'novaSenha99' })).status, 200);
+});
+
+test('disponibilidade do profissional: só ele edita, valida horários e é pública', async () => {
+  const pro = await signup('pro', { category: 'Pintor', city: 'Dourado' }); const cl = await signup('client');
+  assert.equal((await cl.c.put('/api/me/availability', { days: [] })).status, 403);
+  assert.equal((await pro.c.put('/api/me/availability', { days: [{ weekday: 1, from: 18, to: 8 }] })).status, 400);
+  assert.equal((await pro.c.put('/api/me/availability', { days: [{ weekday: 9, from: 8, to: 18 }] })).status, 400);
+  assert.equal((await pro.c.put('/api/me/availability', { days: [{ weekday: 1, from: 8, to: 18 }, { weekday: 3, from: 9, to: 12 }] })).status, 200);
+  const pub = await client().get(`/api/professionals/${pro.id}/availability`);
+  assert.deepEqual(pub.body.days, [{ weekday: 1, from: 8, to: 18 }, { weekday: 3, from: 9, to: 12 }]);
+});
+
+test('ganhos: profissional vê valor liberado, retido e a taxa; cliente não acessa', async () => {
+  const { pro, cl, id } = await bookedAppointment();
+  assert.equal((await cl.c.get('/api/me/earnings')).status, 403);
+  let e = (await pro.c.get('/api/me/earnings')).body;
+  assert.equal(e.heldCents, 18000); assert.equal(e.releasedCents, 0);
+  db.prepare('UPDATE appointments SET starts_at=? WHERE id=?').run(Date.now() - 1000, id);
+  await cl.c.post(`/api/appointments/${id}/complete`);
+  e = (await pro.c.get('/api/me/earnings')).body;
+  assert.equal(e.releasedCents, 18000); assert.equal(e.feeCents, 2000); assert.equal(e.completedCount, 1);
+});
+
+test('antecedentes: profissional envia certidão, admin aprova e o selo aparece', async () => {
+  const pro = await signup('pro', { category: 'Babá', city: 'Luís Antônio' }); await verifyEmail(pro.c);
+  const up = await pro.c.upload(PNG, 'image/png');
+  assert.equal((await pro.c.post('/api/background', { documentUploadId: up.body.uploadId })).status, 201);
+  assert.equal((await client().get(`/api/professionals/${pro.id}`)).body.professional.backgroundVerified, false);
+  const list = (await client().get('/api/admin/background', adminH)).body.submissions;
+  const mine = list.find((s) => s.user_id === pro.id); assert.ok(mine);
+  assert.equal((await client().get('/api/admin/background')).status, 403);
+  await client().post(`/api/admin/background/${mine.id}/decide`, { approve: true }, adminH);
+  assert.equal((await client().get(`/api/professionals/${pro.id}`)).body.professional.backgroundVerified, true);
+});
+
+test('foto no pedido de orçamento: só o dono e profissionais da categoria veem', async () => {
+  const pro = await signup('pro', { category: 'Marceneiro', city: 'Itirapina' }); await verifyEmail(pro.c);
+  const outro = await signup('pro', { category: 'Pintor', city: 'Itirapina' }); await verifyEmail(outro.c);
+  const cl = await signup('client'); await verifyEmail(cl.c);
+  const up = await cl.c.upload(PNG, 'image/png', 'request');
+  assert.equal(up.status, 201);
+  const r = await cl.c.post('/api/requests', { category: 'Marceneiro', description: 'Reformar o armário da cozinha, foto anexa.', photoUploadId: up.body.uploadId });
+  assert.equal(r.status, 201);
+  assert.equal((await cl.c.get(`/api/requests/${r.body.requestId}/photo`)).status, 200);
+  assert.equal((await pro.c.get(`/api/requests/${r.body.requestId}/photo`)).status, 200);
+  assert.equal((await outro.c.get(`/api/requests/${r.body.requestId}/photo`)).status, 404);
+  assert.equal((await client().get(`/api/requests/${r.body.requestId}/photo`)).status, 401);
+  assert.equal((await client().get(`/api/photos/${up.body.uploadId}`)).status, 404); // não é pública
 });
