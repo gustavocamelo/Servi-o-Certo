@@ -17,3 +17,6 @@ Não use fotos de pessoas reais como se fossem profissionais da plataforma sem a
 ## Já incluídas
 `hero.jpg`, `pedreiro.jpg`, `pintor.jpg`, `domestico.jpg`, `eletricista.jpg` (enviadas pelo dono do projeto).
 **Atenção:** antes de abrir o site ao público, confirme que você tem licença de uso comercial dessas fotos (se vieram de iStock, Getty ou Google Imagens, normalmente não têm). Troque por fotos de Unsplash/Pexels/Pixabay ou compre a licença.
+
+## Categorias sem foto
+As categorias sem `img/<id>.jpg` mostram uma ilustração própria (arquivo `site/art.js`, em SVG, sem licença de terceiros). Ao adicionar uma foto com o nome da categoria, ela substitui o desenho automaticamente.

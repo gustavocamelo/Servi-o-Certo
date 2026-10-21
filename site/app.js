@@ -499,11 +499,12 @@ function normalizeSearch(str){
   return str.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 }
 
-// Cartão de categoria com foto: usa img/<id>.jpg se o arquivo existir; senão, fundo colorido + emoji.
+// Cartão de categoria: usa a foto img/<id>.jpg se existir; senão, a ilustração própria (art.js); senão, emoji.
 function catCardHtml(c){
+  const art = (window.catArt && window.catArt(c.id)) || "";
   let h = 0; for(const ch of c.id) h = (h*31 + ch.charCodeAt(0)) % 360;
   return `<div class="cat-card" data-id="${esc(c.id)}">
-    <div class="cat-photo" data-photo="${esc(c.id)}" style="--h:${h}"><span class="cat-emoji">${c.icon}</span></div>
+    <div class="cat-photo${art?" has-art":""}" data-photo="${esc(c.id)}" style="--h:${h}">${art || `<span class="cat-emoji">${c.icon}</span>`}</div>
     <div class="cat-body"><div class="cat-name">${esc(c.name)}</div>
     <div class="cat-count">${c.pros.length} profissionais</div></div>
   </div>`;

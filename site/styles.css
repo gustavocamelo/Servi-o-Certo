@@ -1218,3 +1218,8 @@
   html[data-look] .hero-search{ width:100%; box-sizing:border-box; }
   html[data-look] .hero-search .btn{ flex:none; }
   @media (max-width:520px){ html[data-look] .hero-search .btn{ padding:11px 16px; } }
+
+/* Ilustrações das categorias (art.js): aparecem quando não há foto; a foto real as esconde */
+.cat-photo .cat-art{ width:100%; height:100%; display:block; }
+.cat-photo.has-art{ display:block; }
+.cat-photo.has-photo .cat-art{ display:none; }
