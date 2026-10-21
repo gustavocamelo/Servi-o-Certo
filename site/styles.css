@@ -1129,3 +1129,5 @@
   .faq-item p{ margin:8px 0 0; color:var(--ink-soft); line-height:1.6; }
   .rq-thumb{ width:120px; height:90px; object-fit:cover; border-radius:6px; display:block; margin:0 0 8px; }
   .photo-row{ display:flex; gap:12px; align-items:center; }
+
+  .cat-photo.has-photo{ background-size:cover; background-position:center 30%; background-repeat:no-repeat; }

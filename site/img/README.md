@@ -13,3 +13,7 @@ O site procura estes arquivos nesta pasta. **Se o arquivo não existir, ele most
 **Onde achar fotos grátis:** Unsplash, Pexels, Pixabay. Confira a licença de cada foto (uso comercial, sem atribuição obrigatória) e prefira fotos de trabalhadores de verdade em ação. Buscas úteis: "pedreiro obra", "pintor parede", "eletricista", "encanador", "jardineiro", "diarista limpeza", "mecânico carro".
 
 Não use fotos de pessoas reais como se fossem profissionais da plataforma sem autorização delas.
+
+## Já incluídas
+`hero.jpg`, `pedreiro.jpg`, `pintor.jpg`, `domestico.jpg`, `eletricista.jpg` (enviadas pelo dono do projeto).
+**Atenção:** antes de abrir o site ao público, confirme que você tem licença de uso comercial dessas fotos (se vieram de iStock, Getty ou Google Imagens, normalmente não têm). Troque por fotos de Unsplash/Pexels/Pixabay ou compre a licença.
