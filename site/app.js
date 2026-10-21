@@ -536,8 +536,30 @@ async function loadHeroPhoto(){
   }
 }
 
-let showAllCats = false;
-document.getElementById("btn-cat-more").addEventListener("click", ()=>{ showAllCats = !showAllCats; renderCategories(); });
+// Áreas (grupos) de serviço: cada uma abre os serviços mais específicos.
+const catGroups = [
+  { id:"reformas", name:"Reformas e reparos", ids:["pedreiro","pintor","eletricista","encanador","marceneiro","gesseiro","vidraceiro","serralheiro","impermeabilizacao","chaveiro","desentupidor","marido-aluguel","montador-moveis","energia-solar","tecnico-gas","ar-condicionado"] },
+  { id:"casa", name:"Casa e limpeza", ids:["domestico","passadeira","cozinheira","lavagem-estofados","limpeza-pos-obra","controle-pragas","jardineiro","piscineiro","personal-organizer","governanta","assistencia-eletrodomesticos","mudancas"] },
+  { id:"autos", name:"Autos", ids:["mecanico","funilaria-pintura","auto-eletrica","estetica-automotiva","borracharia"] },
+  { id:"beleza", name:"Beleza e moda", ids:["cabeleireiro","manicure","esteticista","maquiador","massoterapeuta","personal-trainer","costureira","sapateiro"] },
+  { id:"familia", name:"Família e pets", ids:["babá","cuidador-idosos","pet-sitter","tosador-pets","professor-particular"] },
+  { id:"eventos", name:"Eventos e fotos", ids:["eventos-festas","fotografo"] },
+  { id:"tec", name:"Tecnologia e segurança", ids:["assistencia-celular-pc","cameras-seguranca","seguranca-particular"] },
+  { id:"outros", name:"Outros serviços", ids:["motorista-particular","personal-shopper"] },
+];
+let activeGroup = "populares";
+function renderGroupTabs(){
+  const tabs = [{id:"populares", name:"Mais procurados"}, ...catGroups, {id:"todos", name:"Todos"}];
+  const box = document.getElementById("cat-groups");
+  box.innerHTML = tabs.map(t=>`<button type="button" role="tab" class="group-tab${t.id === activeGroup ? " active" : ""}" data-g="${t.id}" aria-selected="${t.id === activeGroup}">${esc(t.name)}</button>`).join("");
+  box.querySelectorAll(".group-tab").forEach(b=> b.addEventListener("click", ()=>{ activeGroup = b.dataset.g; renderCategories(); }));
+}
+function groupList(){
+  if(activeGroup === "todos") return categories;
+  if(activeGroup === "populares") return categories.filter(c=>c.featured);
+  const g = catGroups.find(x=>x.id === activeGroup);
+  return g ? g.ids.map(id=>categories.find(c=>c.id === id)).filter(Boolean) : [];
+}
 function renderCategories(){
   const q = normalizeSearch(document.getElementById("topbar-search-input").value.trim());
   const grid = document.getElementById("cat-grid");
@@ -545,11 +567,12 @@ function renderCategories(){
 
   if(!q){
     // sem busca: mostra só os serviços em destaque
-    const list = showAllCats ? categories : categories.filter(c=>c.featured);
     hint.style.display = "none";
-    const more = document.getElementById("btn-cat-more");
-    more.style.display = "";
-    more.textContent = showAllCats ? "Mostrar menos" : `Ver todos os ${categories.length} serviços`;
+    document.getElementById("cat-groups").style.display = "";
+    renderGroupTabs();
+    const list = groupList();
+    const gname = activeGroup === "populares" ? "Serviços mais procurados" : activeGroup === "todos" ? `Todos os serviços (${categories.length})` : catGroups.find(x=>x.id === activeGroup).name;
+    document.getElementById("cat-title").textContent = gname;
     grid.innerHTML = list.map(catCardHtml).join("");
     loadCatPhotos(grid);
     grid.querySelectorAll(".cat-card").forEach(card=>{
@@ -559,7 +582,8 @@ function renderCategories(){
   }
 
   hint.style.display = "none";
-  document.getElementById("btn-cat-more").style.display = "none";
+  document.getElementById("cat-groups").style.display = "none";
+  document.getElementById("cat-title").textContent = "Resultados da busca";
 
   const matches = categories.filter(c=>{
     const inName = normalizeSearch(c.name).includes(q);
