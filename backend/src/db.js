@@ -158,6 +158,29 @@ export function openDb(path = ':memory:') {
     created_at INTEGER NOT NULL
   );
 
+  CREATE TABLE IF NOT EXISTS quote_requests (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    client_id INTEGER NOT NULL REFERENCES users(id),
+    category TEXT NOT NULL,
+    description TEXT NOT NULL,
+    city TEXT NOT NULL DEFAULT '',
+    neighborhood TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'open',
+    created_at INTEGER NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS quote_responses (
+    request_id INTEGER NOT NULL REFERENCES quote_requests(id) ON DELETE CASCADE,
+    pro_id INTEGER NOT NULL REFERENCES users(id),
+    created_at INTEGER NOT NULL,
+    PRIMARY KEY (request_id, pro_id)
+  );
+  CREATE TABLE IF NOT EXISTS favorites (
+    client_id INTEGER NOT NULL REFERENCES users(id),
+    pro_id INTEGER NOT NULL REFERENCES users(id),
+    created_at INTEGER NOT NULL,
+    PRIMARY KEY (client_id, pro_id)
+  );
+
   CREATE TABLE IF NOT EXISTS audit_log (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     user_id INTEGER,

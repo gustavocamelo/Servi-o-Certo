@@ -275,6 +275,9 @@ export function createApp({ db, config }) {
         try { fs.unlinkSync(path.join(uploadDir, up.file_name)); } catch { /* já apagado */ }
       }
       db.prepare('DELETE FROM pro_photos WHERE user_id=?').run(id);
+      db.prepare('DELETE FROM favorites WHERE client_id=? OR pro_id=?').run(id, id);
+      db.prepare('DELETE FROM quote_responses WHERE pro_id=? OR request_id IN (SELECT id FROM quote_requests WHERE client_id=?)').run(id, id);
+      db.prepare('DELETE FROM quote_requests WHERE client_id=?').run(id);
       db.prepare('DELETE FROM uploads WHERE user_id=?').run(id);
       db.prepare('UPDATE users SET avatar_upload_id=NULL WHERE id=?').run(id);
       db.prepare('UPDATE reviews SET photo_upload_id=NULL WHERE client_id=?').run(id);
@@ -677,6 +680,121 @@ export function createApp({ db, config }) {
         author: `${r.name.split(' ')[0]} ${r.name.split(' ').slice(-1)[0][0] ?? ''}.`, // "Maria S."
       })),
     });
+  });
+
+  // ================= PERFIL PÚBLICO =================
+  app.get('/api/professionals/:id', optionalAuth, (req, res) => {
+    const id = intId(req.params.id);
+    const r = db.prepare(
+      `SELECT u.id, u.name, u.email, u.avatar_upload_id, u.identity_status, u.created_at, p.category, p.specialties, p.city, p.state, p.neighborhood, p.bio,
+              (SELECT ROUND(AVG(rating),2) FROM reviews x WHERE x.pro_id=u.id) AS rating,
+              (SELECT COUNT(*) FROM reviews x WHERE x.pro_id=u.id) AS review_count,
+              (SELECT COUNT(*) FROM appointments a JOIN conversations cv ON cv.id=a.conversation_id WHERE cv.pro_id=u.id AND a.status='completed') AS done
+       FROM users u JOIN pro_profiles p ON p.user_id=u.id
+       WHERE u.id=? AND u.role='pro' AND u.suspended=0 AND u.email_verified=1`).get(id);
+    if (!r || (req.user && isBlocked(req.user.id, id))) throw notFound('Profissional não encontrado.');
+    const cats = db.prepare('SELECT category FROM pro_categories WHERE user_id=?').all(id).map((c) => c.category);
+    res.json({ professional: {
+      id: r.id, name: r.name, categories: cats, category: r.category, specialties: r.specialties, bio: r.bio,
+      city: r.city, state: r.state, neighborhood: r.neighborhood, rating: r.rating, reviewCount: r.review_count,
+      completedServices: r.done, memberSince: r.created_at, avatarId: r.avatar_upload_id ?? null,
+      identityVerified: r.identity_status === 'approved', demo: r.email.endsWith('@demo.servicocerto.invalid'),
+      favorite: req.user?.role === 'client' ? !!db.prepare('SELECT 1 FROM favorites WHERE client_id=? AND pro_id=?').get(req.user.id, id) : false,
+    } });
+  });
+
+  // ================= FAVORITOS =================
+  app.get('/api/favorites', requireAuth, requireRole('client'), (req, res) => {
+    const rows = db.prepare(
+      `SELECT u.id, u.name, u.avatar_upload_id, p.category, p.city, p.neighborhood,
+              (SELECT ROUND(AVG(rating),2) FROM reviews x WHERE x.pro_id=u.id) AS rating
+       FROM favorites f JOIN users u ON u.id=f.pro_id JOIN pro_profiles p ON p.user_id=u.id
+       WHERE f.client_id=? AND u.suspended=0 ORDER BY f.created_at DESC`).all(req.user.id);
+    res.json({ favorites: rows.filter((r) => !isBlocked(req.user.id, r.id)).map((r) => ({
+      id: r.id, name: r.name, category: r.category, city: r.city, neighborhood: r.neighborhood, rating: r.rating, avatarId: r.avatar_upload_id ?? null })) });
+  });
+  app.post('/api/favorites/:proId', requireAuth, requireRole('client'), (req, res) => {
+    const proId = intId(req.params.proId);
+    if (!db.prepare("SELECT 1 FROM users WHERE id=? AND role='pro' AND suspended=0").get(proId)) throw notFound('Profissional não encontrado.');
+    db.prepare('INSERT OR IGNORE INTO favorites (client_id,pro_id,created_at) VALUES (?,?,?)').run(req.user.id, proId, now());
+    res.status(201).json({ favorite: true });
+  });
+  app.delete('/api/favorites/:proId', requireAuth, requireRole('client'), (req, res) => {
+    db.prepare('DELETE FROM favorites WHERE client_id=? AND pro_id=?').run(req.user.id, intId(req.params.proId));
+    res.json({ favorite: false });
+  });
+
+  // ================= PEDIDOS DE ORÇAMENTO =================
+  const requestLimiter = limiter({ windowMs: 60 * 60_000, limit: 10 });
+  const REQUEST_TTL = 14 * 24 * 3600 * 1000;
+  app.post('/api/requests', requireAuth, requireRole('client'), requestLimiter, (req, res) => {
+    const category = str(req.body?.category, 80, 'categoria');
+    const description = str(req.body?.description, 1000, 'descrição');
+    if (description.length < 15) throw bad('Descreva melhor o que você precisa (pelo menos 15 caracteres).');
+    if (!req.user.email_verified) throw forbidden('Confirme seu e-mail para pedir orçamentos.');
+    const city = String(req.body?.city ?? '').trim().slice(0, 80);
+    const neighborhood = String(req.body?.neighborhood ?? '').trim().slice(0, 80);
+    const open = db.prepare("SELECT COUNT(*) c FROM quote_requests WHERE client_id=? AND status='open'").get(req.user.id).c;
+    if (open >= 5) throw bad('Você já tem 5 pedidos abertos. Feche algum antes de criar outro.');
+    const r = db.prepare('INSERT INTO quote_requests (client_id,category,description,city,neighborhood,created_at) VALUES (?,?,?,?,?,?)')
+      .run(req.user.id, category, description, city, neighborhood, now());
+    audit(req.user.id, 'quote_request', category);
+    res.status(201).json({ requestId: Number(r.lastInsertRowid) });
+  });
+  app.get('/api/requests/mine', requireAuth, requireRole('client'), (req, res) => {
+    const rows = db.prepare(
+      `SELECT q.*, (SELECT COUNT(*) FROM quote_responses r WHERE r.request_id=q.id) AS responses
+       FROM quote_requests q WHERE q.client_id=? ORDER BY q.id DESC LIMIT 50`).all(req.user.id);
+    res.json({ requests: rows.map((q) => ({
+      id: q.id, category: q.category, description: q.description, city: q.city, neighborhood: q.neighborhood,
+      status: q.status === 'open' && now() - q.created_at > REQUEST_TTL ? 'expired' : q.status, responses: q.responses, at: q.created_at })) });
+  });
+  app.post('/api/requests/:id/close', requireAuth, requireRole('client'), (req, res) => {
+    const r = db.prepare("UPDATE quote_requests SET status='closed' WHERE id=? AND client_id=?").run(intId(req.params.id), req.user.id);
+    if (!r.changes) throw notFound('Pedido não encontrado.');
+    res.json({ closed: true });
+  });
+  app.get('/api/requests/open', requireAuth, requireRole('pro'), (req, res) => {
+    const prof = db.prepare('SELECT city FROM pro_profiles WHERE user_id=?').get(req.user.id);
+    const rows = db.prepare(
+      `SELECT q.id, q.client_id, q.category, q.description, q.city, q.neighborhood, q.created_at, u.name,
+              EXISTS(SELECT 1 FROM quote_responses r WHERE r.request_id=q.id AND r.pro_id=?) AS answered
+       FROM quote_requests q JOIN users u ON u.id=q.client_id
+       WHERE q.status='open' AND q.created_at > ? AND u.suspended=0
+         AND q.category IN (SELECT category FROM pro_categories WHERE user_id=?)
+       ORDER BY q.id DESC LIMIT 60`).all(req.user.id, now() - REQUEST_TTL, req.user.id);
+    const mine = String(prof?.city ?? '').toLowerCase();
+    const list = rows.filter((q) => !isBlocked(req.user.id, q.client_id)).map((q) => ({
+      id: q.id, category: q.category, description: q.description, city: q.city, neighborhood: q.neighborhood,
+      client: q.name.split(' ')[0], at: q.created_at, answered: !!q.answered,
+      sameCity: !!mine && q.city.toLowerCase() === mine }));
+    list.sort((a, b) => Number(b.sameCity) - Number(a.sameCity));
+    res.json({ requests: list });
+  });
+  app.post('/api/requests/:id/respond', requireAuth, requireRole('pro'), requestLimiter, (req, res) => {
+    const id = intId(req.params.id);
+    const message = str(req.body?.message, 500, 'mensagem');
+    if (message.length < 5) throw bad('Escreva uma mensagem curta para o cliente.');
+    const price = req.body?.price == null || req.body.price === '' ? null : Number(req.body.price);
+    if (price !== null && (!Number.isFinite(price) || price <= 0 || price > 1_000_000)) throw bad('Valor inválido.');
+    if (!req.user.email_verified) throw forbidden('Confirme seu e-mail para responder pedidos.');
+    const q = db.prepare("SELECT * FROM quote_requests WHERE id=? AND status='open' AND created_at > ?").get(id, now() - REQUEST_TTL);
+    if (!q) throw notFound('Pedido não encontrado ou já encerrado.');
+    if (!db.prepare('SELECT 1 FROM pro_categories WHERE user_id=? AND category=?').get(req.user.id, q.category)) throw forbidden('Este pedido não é da sua área.');
+    if (isBlocked(req.user.id, q.client_id)) throw forbidden('Não é possível responder este pedido.');
+    if (db.prepare('SELECT 1 FROM quote_responses WHERE request_id=? AND pro_id=?').get(id, req.user.id)) throw bad('Você já respondeu este pedido.');
+    db.exec('BEGIN');
+    try {
+      db.prepare('INSERT INTO quote_responses (request_id,pro_id,created_at) VALUES (?,?,?)').run(id, req.user.id, now());
+      db.prepare('INSERT OR IGNORE INTO conversations (client_id,pro_id,created_at) VALUES (?,?,?)').run(q.client_id, req.user.id, now());
+      const c = db.prepare('SELECT id FROM conversations WHERE client_id=? AND pro_id=?').get(q.client_id, req.user.id);
+      const body = `📋 Proposta para seu pedido de ${q.category}: ${message}` + (price !== null ? ` — Valor sugerido: R$ ${price.toFixed(2).replace('.', ',')}` : '');
+      db.prepare('INSERT INTO messages (conversation_id,sender_id,body,flagged,created_at) VALUES (?,?,?,?,?)')
+        .run(c.id, req.user.id, body, looksOffPlatform(message) ? 1 : 0, now());
+      db.exec('COMMIT');
+      audit(req.user.id, 'quote_response', String(id));
+      res.status(201).json({ conversationId: c.id });
+    } catch (e) { db.exec('ROLLBACK'); throw e; }
   });
 
   // ================= BLOQUEIO E DENÚNCIA =================

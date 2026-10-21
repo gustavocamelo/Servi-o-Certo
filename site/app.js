@@ -761,10 +761,11 @@ function renderCards(list){
       ${p.review ? `<div class="review">"${esc(p.review)}"</div>` : ""}
       <div class="card-foot">
         <div class="price">${esc(p.price)}<span>${esc(p.unit)}</span></div>
-        <button class="contact-btn" data-idx="${idx}">Contatar</button>
+        <div class="card-links">${p.apiId ? `<button class="profile-link" data-pid="${p.apiId}" type="button">Ver perfil</button>` : ""}<button class="contact-btn" data-idx="${idx}">Contatar</button></div>
       </div>
     </div>
   `).join("");
+  grid.querySelectorAll(".profile-link").forEach(b=> b.addEventListener("click", ()=> openProfile(parseInt(b.dataset.pid))));
   grid.querySelectorAll(".contact-btn").forEach(btn=>{
     btn.addEventListener("click", ()=> openChat(list[parseInt(btn.dataset.idx)]));
   });
@@ -845,7 +846,7 @@ const signupData = { categorias:{} }; // { catId: Set(especialidades) }
 function showSection(id){
   document.getElementById("hero-header").style.display = "none";
   document.getElementById("home-extra").style.display = "none";
-  ["step-categories","step-listing","step-signup","step-chat","step-pro-inbox","step-messages","step-my-services","step-legal"].forEach(s=>{
+  ["step-categories","step-listing","step-signup","step-chat","step-pro-inbox","step-messages","step-profile","step-requests","step-favorites","step-my-services","step-legal"].forEach(s=>{
     document.getElementById(s).style.display = (s === id) ? "block" : "none";
   });
   window.scrollTo(0, 0);
@@ -855,7 +856,7 @@ function showSection(id){
 function goHome(){
   document.getElementById("hero-header").style.display = "block";
   document.getElementById("home-extra").style.display = "block";
-  ["step-listing","step-signup","step-chat","step-pro-inbox","step-messages","step-my-services","step-legal"].forEach(s=>{
+  ["step-listing","step-signup","step-chat","step-pro-inbox","step-messages","step-profile","step-requests","step-favorites","step-my-services","step-legal"].forEach(s=>{
     document.getElementById(s).style.display = "none";
   });
   document.getElementById("step-categories").style.display = "block";
@@ -1648,6 +1649,7 @@ function openInboxView(){
   renderPortfolioManage();
   renderIdentityBox();
   loadInbox();
+  loadProRequests();
 }
 
 async function loadInbox(){
@@ -1799,6 +1801,176 @@ async function renderMyServices(){
   });
 }
 
+// ======================================================================
+// Perfil público, favoritos e pedidos de orçamento
+// ======================================================================
+const fmtDay = ms => new Date(ms).toLocaleDateString("pt-BR");
+function mustBeClient(msg){
+  if(!session){ toast(msg); openAuth("login"); return false; }
+  if(session.role !== "client"){ toast("Esta função é para contas de cliente.", true); return false; }
+  return true;
+}
+
+// --- Perfil público (link compartilhável: #perfil-ID)
+async function openProfile(id, fromHash){
+  let pro, photos = [], reviews = [];
+  try{
+    pro = (await API.get("/professionals/" + id)).professional;
+    photos = (await API.get("/professionals/" + id + "/photos")).photos;
+    reviews = (await API.get("/professionals/" + id + "/reviews")).reviews;
+  }catch(e){ toast(e.status === 404 ? "Perfil não encontrado." : e.message, true); if(fromHash) goHome(); return; }
+  profileCtx = pro;
+  const body = document.getElementById("profile-body");
+  const place = [pro.neighborhood, pro.city].filter(Boolean).join(", ");
+  body.innerHTML = `
+    <div class="pf-head">
+      <div class="avatar${pro.avatarId ? " has-img" : ""}">${avatarHtml(pro.name, pro.avatarId)}</div>
+      <div>
+        <h2>${esc(pro.name)}</h2>
+        <div class="pf-meta">${esc(pro.categories.join(" · ") || pro.category)}${place ? " · " + esc(place) : ""}</div>
+        <div class="pf-meta">${pro.identityVerified ? '<span class="verified-badge">✓ Identidade verificada</span> ' : ""}${pro.demo ? '<span class="tag-demo">demonstração</span>' : ""}</div>
+      </div>
+      <div class="pf-actions">
+        <button class="btn btn-primary" id="pf-contact" type="button">Contatar</button>
+        <button class="btn btn-ghost" id="pf-fav" type="button"></button>
+        <button class="btn btn-ghost" id="pf-copy" type="button">Copiar link</button>
+      </div>
+    </div>
+    <div class="pf-stats">
+      <div><b>${pro.reviewCount ? pro.rating.toFixed(1) : "—"}</b><span>${pro.reviewCount} avaliações</span></div>
+      <div><b>${pro.completedServices}</b><span>serviços concluídos aqui</span></div>
+      <div><b>${new Date(pro.memberSince).getFullYear()}</b><span>no Serviço Certo desde</span></div>
+    </div>
+    ${pro.specialties ? `<div class="pf-sec"><h4>Especialidades</h4><div class="tags">${pro.specialties.split(",").map(t=>`<span class="tag">${esc(t.trim())}</span>`).join("")}</div></div>` : ""}
+    ${pro.bio && pro.bio !== pro.specialties ? `<div class="pf-sec"><h4>Sobre</h4><p>${esc(pro.bio)}</p></div>` : ""}
+    <div class="pf-sec"><h4>Fotos de trabalhos</h4>${photos.length ? `<div class="pf-photos">${photos.map(p=>`<a href="${photoUrl(p.photoId)}" target="_blank" rel="noopener"><img src="${photoUrl(p.photoId)}" alt="Trabalho de ${esc(pro.name)}" loading="lazy"></a>`).join("")}</div>` : '<p class="field-hint">Ainda não publicou fotos.</p>'}</div>
+    <div class="pf-sec"><h4>Avaliações</h4>${reviews.length ? reviews.map(r=>`<div class="pf-review"><span class="stars">${stars(r.rating)}</span> ${esc(r.comment || "")}<div class="by">${esc(r.author)} · ${fmtDay(r.at)}</div></div>`).join("") : '<p class="field-hint">Ainda sem avaliações.</p>'}</div>`;
+  const favBtn = document.getElementById("pf-fav");
+  const paintFav = ()=>{ favBtn.textContent = pro.favorite ? "♥ Nos favoritos" : "♡ Favoritar"; };
+  paintFav();
+  favBtn.addEventListener("click", async ()=>{
+    if(!mustBeClient("Entre na sua conta para salvar favoritos.")) return;
+    try{
+      if(pro.favorite) await API.del("/favorites/" + pro.id); else await API.post("/favorites/" + pro.id);
+      pro.favorite = !pro.favorite; paintFav();
+    }catch(e){ toast(e.message, true); }
+  });
+  document.getElementById("pf-copy").addEventListener("click", async ()=>{
+    const url = location.origin + location.pathname + "#perfil-" + pro.id;
+    try{ await navigator.clipboard.writeText(url); toast("Link copiado."); }catch(_){ toast(url); }
+  });
+  document.getElementById("pf-contact").addEventListener("click", ()=>{
+    openChat({ name: pro.name, apiId: pro.id, avatarId: pro.avatarId, role: pro.specialties || pro.category, loc: place, price: "" });
+  });
+  showSection("step-profile");
+  try{ history.replaceState(null, "", "#perfil-" + id); }catch(_){ /* */ }
+}
+let profileCtx = null;
+document.getElementById("btn-profile-back").addEventListener("click", ()=>{
+  try{ history.replaceState(null, "", location.pathname); }catch(_){ /* */ }
+  if(currentCategory && document.getElementById("grid").children.length) showSection("step-listing"); else goHome();
+});
+function openFromHash(){
+  const m = /^#perfil-(\d+)$/.exec(location.hash);
+  if(m) openProfile(parseInt(m[1]), true);
+}
+window.addEventListener("hashchange", openFromHash);
+
+// --- Favoritos
+async function openFavorites(){
+  if(!mustBeClient("Entre para ver seus favoritos.")) return;
+  showSection("step-favorites");
+  const list = document.getElementById("fav-list");
+  let favs;
+  try{ favs = (await API.get("/favorites")).favorites; }catch(e){ list.innerHTML = `<div class="inbox-empty">${esc(e.message)}</div>`; return; }
+  if(!favs.length){ list.innerHTML = `<div class="inbox-empty">Você ainda não salvou nenhum profissional. Abra um perfil e toque em "Favoritar".</div>`; return; }
+  list.innerHTML = favs.map(f=>`
+    <div class="inbox-item" data-id="${esc(String(f.id))}">
+      <div class="avatar${f.avatarId ? " has-img" : ""}">${avatarHtml(f.name, f.avatarId)}</div>
+      <div class="who"><div class="name">${esc(f.name)}</div><div class="preview">${esc(f.category)}${f.city ? " · " + esc(f.city) : ""}</div></div>
+    </div>`).join("");
+  list.querySelectorAll(".inbox-item").forEach(it=> it.addEventListener("click", ()=> openProfile(parseInt(it.dataset.id))));
+}
+document.getElementById("link-favorites").addEventListener("click", ()=>{ document.getElementById("account-menu").classList.remove("open"); openFavorites(); });
+document.getElementById("btn-fav-back").addEventListener("click", ()=> showSection("step-categories"));
+
+// --- Pedidos de orçamento (cliente)
+function openRequests(prefillCat){
+  if(!mustBeClient("Entre ou crie sua conta para pedir orçamentos.")) return;
+  const sel = document.getElementById("rq-cat");
+  if(!sel.options.length) sel.innerHTML = categories.map(c=>`<option value="${esc(c.name)}">${esc(c.name)}</option>`).join("");
+  if(prefillCat) sel.value = prefillCat;
+  document.getElementById("rq-desc").value = "";
+  setErrorText("err-rq-desc", "");
+  showSection("step-requests");
+  loadMyRequests();
+}
+async function loadMyRequests(){
+  const box = document.getElementById("rq-list");
+  let reqs;
+  try{ reqs = (await API.get("/requests/mine")).requests; }catch(e){ box.innerHTML = `<div class="inbox-empty">${esc(e.message)}</div>`; return; }
+  if(!reqs.length){ box.innerHTML = `<div class="inbox-empty">Você ainda não fez nenhum pedido.</div>`; return; }
+  const label = {open:"Aberto", closed:"Encerrado", expired:"Expirado"};
+  box.innerHTML = reqs.map(q=>`
+    <div class="rq-item">
+      <div class="rq-top"><span class="rq-cat">${esc(q.category)}</span><span>${fmtDay(q.at)} · <span class="rq-tag${q.status === "open" ? "" : " off"}">${label[q.status] || q.status}</span></span></div>
+      <div class="rq-desc">${esc(q.description)}</div>
+      <div class="rq-actions">
+        <span>${q.responses} ${q.responses === 1 ? "proposta recebida" : "propostas recebidas"}</span>
+        ${q.responses ? `<button class="btn btn-primary btn-small rq-see" type="button">Ver propostas no chat</button>` : ""}
+        ${q.status === "open" ? `<button class="btn btn-ghost btn-small rq-close" data-id="${q.id}" type="button">Encerrar pedido</button>` : ""}
+      </div>
+    </div>`).join("");
+  box.querySelectorAll(".rq-see").forEach(b=> b.addEventListener("click", openMessages));
+  box.querySelectorAll(".rq-close").forEach(b=> b.addEventListener("click", async ()=>{
+    try{ await API.post("/requests/" + b.dataset.id + "/close"); loadMyRequests(); }catch(e){ toast(e.message, true); }
+  }));
+}
+document.getElementById("btn-rq-send").addEventListener("click", async ()=>{
+  const description = document.getElementById("rq-desc").value.trim();
+  if(description.length < 15){ setErrorText("err-rq-desc", "Descreva melhor o que você precisa (pelo menos 15 caracteres)."); document.getElementById("err-rq-desc").classList.add("show"); return; }
+  setErrorText("err-rq-desc", "");
+  try{
+    await API.post("/requests", { category: document.getElementById("rq-cat").value, description,
+      city: document.getElementById("rq-city").value.trim(), neighborhood: document.getElementById("rq-bairro").value.trim() });
+    document.getElementById("rq-desc").value = "";
+    toast("Pedido enviado. As propostas chegam nas suas conversas.");
+    loadMyRequests();
+  }catch(e){ toast(e.message, true); }
+});
+document.getElementById("link-requests").addEventListener("click", ()=>{ document.getElementById("account-menu").classList.remove("open"); openRequests(); });
+document.getElementById("btn-hero-quote").addEventListener("click", ()=> openRequests());
+document.getElementById("btn-requests-back").addEventListener("click", ()=> showSection("step-categories"));
+document.getElementById("link-quote-from-listing").addEventListener("click", (e)=>{ e.preventDefault(); openRequests(currentCategory && currentCategory.name); });
+
+// --- Pedidos de orçamento (profissional)
+async function loadProRequests(){
+  const box = document.getElementById("pro-requests");
+  let reqs;
+  try{ reqs = (await API.get("/requests/open")).requests; }catch(_){ box.innerHTML = ""; return; }
+  if(!reqs.length){ box.innerHTML = `<p class="field-hint" style="margin:0;">Nenhum pedido aberto nas suas categorias agora. Quando um cliente pedir orçamento, ele aparece aqui.</p>`; return; }
+  box.innerHTML = reqs.map(q=>`
+    <div class="rq-item" data-id="${q.id}">
+      <div class="rq-top"><span class="rq-cat">${esc(q.category)}</span><span>${esc(q.client)}${q.neighborhood || q.city ? " · " + esc([q.neighborhood, q.city].filter(Boolean).join(", ")) : ""}${q.sameCity ? ' · <span class="rq-tag">na sua cidade</span>' : ""}</span></div>
+      <div class="rq-desc">${esc(q.description)}</div>
+      ${q.answered ? '<span class="rq-tag off">Você já respondeu</span>' : `
+      <div class="rq-resp"><input type="text" class="rq-msg" maxlength="500" placeholder="Sua proposta: quando pode ir, o que inclui...">
+        <input type="number" class="rq-price" min="1" step="1" placeholder="R$ valor">
+        <button class="btn btn-primary btn-small rq-send" type="button">Enviar</button></div>`}
+    </div>`).join("");
+  box.querySelectorAll(".rq-send").forEach(b=> b.addEventListener("click", async ()=>{
+    const item = b.closest(".rq-item");
+    const message = item.querySelector(".rq-msg").value.trim();
+    const price = item.querySelector(".rq-price").value;
+    if(message.length < 5){ toast("Escreva uma mensagem curta com sua proposta.", true); return; }
+    try{
+      await API.post("/requests/" + item.dataset.id + "/respond", { message, price: price || null });
+      toast("Proposta enviada. A conversa foi aberta com o cliente.");
+      loadProRequests(); loadInbox();
+    }catch(e){ toast(e.message, true); }
+  }));
+}
+
 // ---------- Ícone de conversas + notificação de mensagens novas ----------
 function setChatBadge(n){
   const b = document.getElementById("chat-badge");
@@ -1922,6 +2094,8 @@ function updateAccountUI(){
   label.textContent = session ? "Olá, " + session.name.split(" ")[0] : "Entrar / Criar conta";
   document.getElementById("link-pro-inbox").style.display = (session && session.role === "pro") ? "block" : "none";
   document.getElementById("btn-chat").style.display = session ? "" : "none";
+  document.getElementById("link-requests").style.display = (session && session.role === "client") ? "block" : "none";
+  document.getElementById("link-favorites").style.display = (session && session.role === "client") ? "block" : "none";
   if(session) pollUnread(); else setChatBadge(0);
   const banner = document.getElementById("verify-banner");
   if(session && !session.emailVerified){
@@ -2139,5 +2313,5 @@ document.getElementById("btn-also-client").addEventListener("click", async ()=>{
 });
 
 // ---------- Início ----------
-refreshSession();
+refreshSession().then(openFromHash);
 

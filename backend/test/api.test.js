@@ -441,3 +441,51 @@ test('foto na avaliação aparece nas fotos do profissional', async () => {
   assert.equal(list.body.photos[0].kind, 'review');
   assert.equal((await fetch(`${base}/api/photos/${list.body.photos[0].photoId}`)).status, 200);
 });
+
+test('pedido de orçamento: cliente cria, profissional da categoria responde, vira conversa; privacidade e limites', async () => {
+  const pro = await signup('pro', { category: 'Eletricista', city: 'Rio Claro' }); await verifyEmail(pro.c);
+  const outro = await signup('pro', { category: 'Pintor', city: 'Rio Claro' }); await verifyEmail(outro.c);
+  const cl = await signup('client', { name: 'Marta Oliveira Santos' });
+  // sem e-mail verificado não pode pedir
+  assert.equal((await cl.c.post('/api/requests', { category: 'Eletricista', description: 'Trocar o chuveiro e revisar o quadro' })).status, 403);
+  await verifyEmail(cl.c);
+  assert.equal((await cl.c.post('/api/requests', { category: 'Eletricista', description: 'curto' })).status, 400);
+  const r = await cl.c.post('/api/requests', { category: 'Eletricista', description: 'Trocar o chuveiro e revisar o quadro de luz', city: 'Rio Claro', neighborhood: 'Centro' });
+  assert.equal(r.status, 201);
+  // só profissionais da categoria veem; vê só o primeiro nome
+  const open = await pro.c.get('/api/requests/open');
+  assert.equal(open.body.requests.length, 1);
+  assert.equal(open.body.requests[0].client, 'Marta');
+  assert.ok(!JSON.stringify(open.body).includes('Oliveira'));
+  assert.equal((await outro.c.get('/api/requests/open')).body.requests.length, 0);
+  assert.equal((await outro.c.post(`/api/requests/${r.body.requestId}/respond`, { message: 'Posso pintar' })).status, 403);
+  assert.equal((await cl.c.get('/api/requests/open')).status, 403); // cliente não lista pedidos dos outros
+  // responder cria a conversa com a proposta; não repete
+  const resp = await pro.c.post(`/api/requests/${r.body.requestId}/respond`, { message: 'Posso ir amanhã de manhã.', price: 180 });
+  assert.equal(resp.status, 201);
+  assert.equal((await pro.c.post(`/api/requests/${r.body.requestId}/respond`, { message: 'de novo' })).status, 400);
+  const msgs = await cl.c.get(`/api/conversations/${resp.body.conversationId}/messages`);
+  assert.ok(msgs.body.messages.some((m) => m.body.includes('Posso ir amanhã') && m.body.includes('180,00')));
+  const mine = await cl.c.get('/api/requests/mine');
+  assert.equal(mine.body.requests[0].responses, 1);
+  // fechado, some para o profissional
+  await cl.c.post(`/api/requests/${r.body.requestId}/close`);
+  assert.equal((await pro.c.get('/api/requests/open')).body.requests.length, 0);
+});
+
+test('favoritos e perfil público do profissional', async () => {
+  const pro = await signup('pro', { category: 'Encanador', city: 'Ibaté' }); await verifyEmail(pro.c);
+  const cl = await signup('client');
+  const pub = await client().get(`/api/professionals/${pro.id}`);
+  assert.equal(pub.status, 200);
+  const txt = JSON.stringify(pub.body);
+  assert.ok(!txt.includes(pro.p.cpf) && !txt.includes(pro.p.email) && !txt.includes(pro.p.phone));
+  assert.equal((await client().get('/api/professionals/999999')).status, 404);
+  assert.equal((await client().post(`/api/favorites/${pro.id}`)).status, 401);
+  assert.equal((await pro.c.post(`/api/favorites/${pro.id}`)).status, 403);
+  assert.equal((await cl.c.post(`/api/favorites/${pro.id}`)).status, 201);
+  assert.equal((await cl.c.get(`/api/professionals/${pro.id}`)).body.professional.favorite, true);
+  assert.equal((await cl.c.get('/api/favorites')).body.favorites.length, 1);
+  await cl.c.del(`/api/favorites/${pro.id}`);
+  assert.equal((await cl.c.get('/api/favorites')).body.favorites.length, 0);
+});

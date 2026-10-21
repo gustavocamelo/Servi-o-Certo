@@ -235,6 +235,8 @@
       </button>
       <div class="account-menu" id="account-menu">
         <button id="link-my-services">📋 Meus serviços</button>
+        <button id="link-requests" style="display:none;">📨 Meus pedidos de orçamento</button>
+        <button id="link-favorites" style="display:none;">♡ Favoritos</button>
         <button id="link-pro-inbox" style="display:none;">💬 Minhas conversas</button>
         <button id="link-logout">🚪 Sair</button>
         <button id="link-delete-account" class="danger">🗑️ Excluir minha conta</button>
@@ -270,7 +272,8 @@
         <button class="hp-chip" data-cat="mecanico" type="button">Mecânico</button>
       </div>
       <div class="hero-cta">
-        <button class="btn btn-primary js-pro-signup" id="btn-signup" type="button">Quero anunciar meus serviços</button>
+        <button class="btn btn-primary" id="btn-hero-quote" type="button">Pedir orçamento grátis</button>
+        <button class="btn btn-ghost js-pro-signup" id="btn-signup" type="button">Quero anunciar meus serviços</button>
               </div>
     </div>
     <div class="hero-media" id="hero-media" aria-hidden="true">
@@ -306,6 +309,8 @@
       <span class="cat-icon-sm" id="listing-icon"></span>
       <h2 id="listing-title"></h2>
     </div>
+
+    <p class="quote-nudge">Prefere receber propostas? <a href="#" id="link-quote-from-listing">Peça um orçamento grátis</a> e os profissionais respondem para você.</p>
 
     <div class="filters">
       <div class="filter-row">
@@ -632,6 +637,11 @@
         <input type="file" id="portfolio-upload" accept="image/jpeg,image/png,image/webp" style="display:none;">
       </div>
 
+      <div class="portfolio-manage">
+        <div class="portfolio-label">Pedidos de orçamento na sua área</div>
+        <div id="pro-requests"></div>
+      </div>
+
       <div class="inbox-list" id="inbox-list"></div>
     </div>
 
@@ -657,6 +667,39 @@
   </section>
 
   <!-- STEP 6: meus serviços (histórico do cliente) -->
+  <section id="step-profile" style="display:none;">
+    <button class="btn-link" id="btn-profile-back">← Voltar</button>
+    <div class="profile-card" id="profile-body"></div>
+  </section>
+
+  <section id="step-requests" style="display:none;">
+    <button class="btn-link" id="btn-requests-back">← Voltar para o início</button>
+    <div class="form-card" style="margin-top:16px;">
+      <h3>Pedir orçamento grátis</h3>
+      <p class="form-sub">Conte o que você precisa. Profissionais da área veem seu pedido (só seu primeiro nome e o bairro) e respondem com uma proposta pelo chat.</p>
+      <div class="field"><label for="rq-cat">Tipo de serviço <span class="req">*</span></label><select id="rq-cat"></select></div>
+      <div class="field"><label for="rq-desc">O que você precisa? <span class="req">*</span></label>
+        <textarea id="rq-desc" rows="4" maxlength="1000" placeholder="Ex.: Preciso trocar o chuveiro e revisar o quadro de luz. Casa térrea, 3 cômodos."></textarea>
+        <div class="field-error" id="err-rq-desc"></div></div>
+      <div class="field-row">
+        <div class="field"><label for="rq-city">Cidade</label><input type="text" id="rq-city" maxlength="80" placeholder="São Carlos"></div>
+        <div class="field"><label for="rq-bairro">Bairro</label><input type="text" id="rq-bairro" maxlength="80" placeholder="Centro"></div>
+      </div>
+      <p class="field-hint">Não coloque telefone, endereço completo ou outros dados pessoais. Combine os detalhes pelo chat.</p>
+      <button class="btn btn-primary drawer-submit" id="btn-rq-send" type="button">Enviar pedido</button>
+    </div>
+    <h3 style="margin:28px 0 10px;">Meus pedidos</h3>
+    <div id="rq-list"></div>
+  </section>
+
+  <section id="step-favorites" style="display:none;">
+    <button class="btn-link" id="btn-fav-back">← Voltar para o início</button>
+    <div class="chat-wrap" style="margin-top:16px;">
+      <div class="chat-header"><div class="who"><div class="name">Favoritos</div><div class="role">Profissionais que você salvou</div></div></div>
+      <div class="inbox-list" id="fav-list"></div>
+    </div>
+  </section>
+
   <section id="step-messages" style="display:none;">
     <button class="btn-link" id="btn-messages-back">← Voltar para o início</button>
     <div class="chat-wrap" style="margin-top:16px;">
