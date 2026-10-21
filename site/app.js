@@ -88,7 +88,7 @@ const categories = [
     ]
   },
   {
-    id:"mecanico", icon:"🔧", name:"Mecânico", featured:true,
+    id:"mecanico", icon:"🔧", name:"Mecânico",
     specialties:["Motor","Elétrica","Suspensão/Freios","Ar-condicionado"],
     pros:[
       {name:"Paulo Henrique", role:"Mecânico geral", loc:"Mooca, São Paulo", tags:["Motor","Suspensão/Freios"], rating:4.7, reviews:112, price:"R$ 90", unit:"/hora", review:"Achou um problema no motor que outra oficina não viu."},
@@ -105,7 +105,7 @@ const categories = [
     ]
   },
   {
-    id:"jardineiro", icon:"🌱", name:"Jardineiro", featured:true,
+    id:"jardineiro", icon:"🌱", name:"Jardineiro",
     specialties:["Manutenção","Paisagismo","Poda de árvores","Grama sintética"],
     pros:[
       {name:"Osvaldo Martins", role:"Manutenção de jardim", loc:"Morumbi, São Paulo", tags:["Manutenção","Poda de árvores"], rating:4.7, reviews:59, price:"R$ 90", unit:"/dia", review:"Deixa o jardim impecável, vem toda quinzena."},
@@ -113,7 +113,7 @@ const categories = [
     ]
   },
   {
-    id:"encanador", icon:"🚰", name:"Encanador", featured:true,
+    id:"encanador", icon:"🚰", name:"Encanador",
     specialties:["Vazamentos","Instalação hidráulica","Caixa d'água","Desentupimento"],
     pros:[
       {name:"Luiz Fernando", role:"Encanador geral", loc:"Vila Prudente, São Paulo", tags:["Vazamentos","Desentupimento"], rating:4.7, reviews:101, price:"R$ 110", unit:"/hora", review:"Achou o vazamento escondido na parede rapidinho."},
@@ -319,7 +319,7 @@ const categories = [
     ]
   },
   {
-    id:"marido-aluguel", icon:"🧰", name:"Marido de aluguel", featured:true,
+    id:"marido-aluguel", icon:"🧰", name:"Marido de aluguel",
     specialties:["Pequenos reparos","Montagem de móveis","Instalação de prateleiras e cortinas","Manutenção geral"],
     pros:[
       {name:"Nivaldo Cardoso", role:"Reparos e manutenção geral", loc:"Vila Mariana, São Paulo", tags:["Pequenos reparos","Manutenção geral"], rating:4.9, reviews:118, price:"R$ 80", unit:"/hora", review:"Resolveu 5 pendências da casa numa tarde só, muito prático."},
@@ -459,9 +459,12 @@ async function loadHeroPhoto(){
   if(el && await tryImage("img/hero.jpg")){
     el.style.backgroundImage = 'url("img/hero.jpg")';
     el.classList.add("has-photo");
+    document.getElementById("hero-header").classList.add("with-photo");
   }
 }
 
+let showAllCats = false;
+document.getElementById("btn-cat-more").addEventListener("click", ()=>{ showAllCats = !showAllCats; renderCategories(); });
 function renderCategories(){
   const q = normalizeSearch(document.getElementById("topbar-search-input").value.trim());
   const grid = document.getElementById("cat-grid");
@@ -469,10 +472,12 @@ function renderCategories(){
 
   if(!q){
     // sem busca: mostra só os serviços em destaque
-    const featured = categories.filter(c=>c.featured);
-    hint.style.display = "block";
-    hint.textContent = `Alguns dos nossos serviços mais procurados. Tem mais de ${categories.length} tipos de serviço — use a busca no topo pra encontrar o seu.`;
-    grid.innerHTML = featured.map(catCardHtml).join("");
+    const list = showAllCats ? categories : categories.filter(c=>c.featured);
+    hint.style.display = "none";
+    const more = document.getElementById("btn-cat-more");
+    more.style.display = "";
+    more.textContent = showAllCats ? "Mostrar menos" : `Ver todos os ${categories.length} serviços`;
+    grid.innerHTML = list.map(catCardHtml).join("");
     loadCatPhotos(grid);
     grid.querySelectorAll(".cat-card").forEach(card=>{
       card.addEventListener("click", ()=> openCategory(card.dataset.id));
@@ -481,6 +486,7 @@ function renderCategories(){
   }
 
   hint.style.display = "none";
+  document.getElementById("btn-cat-more").style.display = "none";
 
   const matches = categories.filter(c=>{
     const inName = normalizeSearch(c.name).includes(q);
@@ -766,7 +772,7 @@ const signupData = { categorias:{} }; // { catId: Set(especialidades) }
 function showSection(id){
   document.getElementById("hero-header").style.display = "none";
   document.getElementById("home-extra").style.display = "none";
-  ["step-categories","step-listing","step-signup","step-chat","step-pro-inbox","step-my-services","step-legal"].forEach(s=>{
+  ["step-categories","step-listing","step-signup","step-chat","step-pro-inbox","step-messages","step-my-services","step-legal"].forEach(s=>{
     document.getElementById(s).style.display = (s === id) ? "block" : "none";
   });
   window.scrollTo(0, 0);
@@ -776,7 +782,7 @@ function showSection(id){
 function goHome(){
   document.getElementById("hero-header").style.display = "block";
   document.getElementById("home-extra").style.display = "block";
-  ["step-listing","step-signup","step-chat","step-pro-inbox","step-my-services","step-legal"].forEach(s=>{
+  ["step-listing","step-signup","step-chat","step-pro-inbox","step-messages","step-my-services","step-legal"].forEach(s=>{
     document.getElementById(s).style.display = "none";
   });
   document.getElementById("step-categories").style.display = "block";
@@ -1513,10 +1519,7 @@ document.getElementById("btn-pro-block").addEventListener("click", ()=>{
 // ======================================================================
 // Área do profissional
 // ======================================================================
-document.getElementById("btn-pro-area").addEventListener("click", (e)=>{
-  e.preventDefault();
-  openProArea();
-});
+
 document.getElementById("btn-pro-back").addEventListener("click", ()=> showSection("step-categories"));
 document.getElementById("link-go-signup").addEventListener("click", (e)=>{
   e.preventDefault();
@@ -1723,6 +1726,52 @@ async function renderMyServices(){
   });
 }
 
+// ---------- Ícone de conversas + notificação de mensagens novas ----------
+function setChatBadge(n){
+  const b = document.getElementById("chat-badge");
+  b.textContent = n > 9 ? "9+" : String(n);
+  b.style.display = n > 0 ? "" : "none";
+  document.getElementById("btn-chat").setAttribute("aria-label", n > 0 ? `Minhas conversas (${n} com mensagem nova)` : "Minhas conversas");
+}
+async function fetchConvs(){
+  try{ return (await API.get("/conversations")).conversations; }catch(_){ return null; }
+}
+function unreadOf(convs){
+  const seen = seenMap();
+  return convs.filter(c => !c.lastMine && c.lastAt && c.lastAt > (seen[c.id] || 0));
+}
+async function pollUnread(){
+  if(!session) return;
+  const convs = await fetchConvs();
+  if(convs) setChatBadge(unreadOf(convs).length);
+}
+async function openMessages(){
+  if(!session) return;
+  if(session.role === "pro"){ openProArea(); return; }
+  showSection("step-messages");
+  await renderMessagesList();
+}
+async function renderMessagesList(){
+  const list = document.getElementById("msg-list");
+  const convs = await fetchConvs();
+  if(!convs){ list.innerHTML = `<div class="inbox-empty">Não consegui carregar suas conversas.</div>`; return; }
+  const unread = unreadOf(convs);
+  setChatBadge(unread.length);
+  if(!convs.length){ list.innerHTML = `<div class="inbox-empty">Você ainda não conversou com nenhum profissional. Escolha um serviço e clique em "Contatar".</div>`; return; }
+  list.innerHTML = convs.map(c => `
+    <div class="inbox-item" data-other="${esc(String(c.otherId))}" data-name="${esc(c.otherName)}" data-av="${esc(String(c.otherAvatarId ?? ""))}">
+      <div class="avatar${c.otherAvatarId ? " has-img" : ""}">${avatarHtml(c.otherName, c.otherAvatarId)}</div>
+      <div class="who"><div class="name">${esc(c.otherName)}${c.blocked ? " · bloqueado" : ""}</div>
+      <div class="preview">${esc(c.lastMessage || "Sem mensagens ainda")}</div></div>
+      ${unread.includes(c) ? '<span class="unread-dot"></span>' : ""}
+    </div>`).join("");
+  list.querySelectorAll(".inbox-item").forEach(it => it.addEventListener("click", ()=>{
+    openChat({ name: it.dataset.name, apiId: parseInt(it.dataset.other), avatarId: it.dataset.av ? parseInt(it.dataset.av) : null, role:"", loc:"", price:"" });
+  }));
+}
+document.getElementById("btn-chat").addEventListener("click", openMessages);
+document.getElementById("btn-messages-back").addEventListener("click", ()=> showSection("step-categories"));
+
 // ---------- Atualização automática (sem WebSocket: consulta a cada 4 s só o que está na tela) ----------
 function onSectionShown(){ /* o temporizador abaixo olha o que está visível */ }
 setInterval(()=>{
@@ -1730,7 +1779,10 @@ setInterval(()=>{
   if(document.getElementById("step-chat").style.display === "block") loadThread(clientCtx, true);
   else if(document.getElementById("pro-thread-view").style.display === "flex") loadThread(proCtx, true);
   else if(document.getElementById("pro-inbox-view").style.display === "flex" && document.getElementById("step-pro-inbox").style.display === "block") loadInbox();
+  else if(document.getElementById("step-messages").style.display === "block") openMessagesRefresh();
+  pollUnread();
 }, 4000);
+async function openMessagesRefresh(){ if(session && session.role === "client") await renderMessagesList(); }
 
 
 // ---------- Termos de uso e Política de Privacidade ----------
@@ -1796,6 +1848,8 @@ function updateAccountUI(){
   const label = document.getElementById("account-btn-label");
   label.textContent = session ? "Olá, " + session.name.split(" ")[0] : "Entrar / Criar conta";
   document.getElementById("link-pro-inbox").style.display = (session && session.role === "pro") ? "block" : "none";
+  document.getElementById("btn-chat").style.display = session ? "" : "none";
+  if(session) pollUnread(); else setChatBadge(0);
   const banner = document.getElementById("verify-banner");
   if(session && !session.emailVerified){
     document.getElementById("verify-banner-text").textContent = session.role === "pro"

@@ -240,6 +240,10 @@
         <button id="link-delete-account" class="danger">🗑️ Excluir minha conta</button>
       </div>
     </div>
+    <button class="chat-btn" id="btn-chat" type="button" aria-label="Minhas conversas" title="Minhas conversas" style="display:none;">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5h16v10H9.5L5.5 19v-3.5H4z"/></svg>
+      <span class="chat-badge" id="chat-badge" style="display:none;"></span>
+    </button>
     <button class="menu-btn" id="btn-menu" aria-label="Abrir menu de suporte">
       <span></span><span></span><span></span>
     </button>
@@ -254,9 +258,8 @@
 <header id="hero-header">
   <div class="hero-inner">
     <div class="hero-copy">
-      <span class="hero-kicker">Profissionais autônomos avaliados por quem já contratou</span>
-      <h1>O profissional certo para o seu serviço, com pagamento protegido.</h1>
-      <p class="sub">Pedreiro, pintor, diarista, mecânico e mais de 40 tipos de serviço. Converse, combine o valor e agende tudo em um só lugar.</p>
+      <h1>Encontre o profissional certo para o seu serviço</h1>
+      <p class="sub">Pedreiro, pintor, diarista, eletricista e mais de 40 tipos de serviço. Converse, combine o valor e agende tudo por aqui.</p>
       <div class="hero-popular">
         <span class="hp-label">Populares</span>
         <button class="hp-chip" data-cat="domestico" type="button">Diarista</button>
@@ -267,22 +270,19 @@
         <button class="hp-chip" data-cat="mecanico" type="button">Mecânico</button>
       </div>
       <div class="hero-cta">
-        <button class="btn btn-primary js-pro-signup" id="btn-signup" type="button">Sou profissional, quero anunciar</button>
-        <a href="#" class="hero-pro-link" id="btn-pro-area">Já sou cadastrado: ver minhas conversas</a>
-      </div>
+        <button class="btn btn-primary js-pro-signup" id="btn-signup" type="button">Quero anunciar meus serviços</button>
+              </div>
     </div>
     <div class="hero-media" id="hero-media" aria-hidden="true">
       <div class="hero-photo" id="hero-photo">
-        <div class="hero-tiles">
-          <span>🧱</span><span>🎨</span><span>🧹</span><span>🔧</span><span>💡</span><span>🚰</span>
-        </div>
+        
       </div>
     </div>
   </div>
   <ul class="trust-strip">
-    <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7 3v5c0 4.5-3 8.2-7 10-4-1.8-7-5.5-7-10V6l7-3z"/><path d="M8.8 12.2l2.2 2.2 4.2-4.4"/></svg><div><b>Identidade verificada</b><span>Documento e selfie conferidos pela nossa equipe</span></div></li>
-    <li><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10.5" width="14" height="9.5" rx="2"/><path d="M8 10.5V8a4 4 0 018 0v2.5"/></svg><div><b>Pagamento protegido</b><span>O valor só é liberado quando você confirma o serviço</span></div></li>
-    <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.8 6.8 19.6l1-5.8-4.3-4.1 5.9-.9L12 3.5z"/></svg><div><b>Avaliações reais</b><span>Só quem contratou e concluiu o serviço pode avaliar</span></div></li>
+    <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7 3v5c0 4.5-3 8.2-7 10-4-1.8-7-5.5-7-10V6l7-3z"/><path d="M8.8 12.2l2.2 2.2 4.2-4.4"/></svg><div><b>Identidade conferida</b><span>Profissionais enviam documento e selfie</span></div></li>
+    <li><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10.5" width="14" height="9.5" rx="2"/><path d="M8 10.5V8a4 4 0 018 0v2.5"/></svg><div><b>Pagamento retido</b><span>Liberado só depois que você confirma</span></div></li>
+    <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.8 6.8 19.6l1-5.8-4.3-4.1 5.9-.9L12 3.5z"/></svg><div><b>Avaliações de clientes</b><span>Só avalia quem contratou e concluiu</span></div></li>
   </ul>
 </header>
 
@@ -292,10 +292,10 @@
   <section id="step-categories">
     <div class="step-head">
       <h2>Serviços mais procurados</h2>
-      <p>Escolha uma categoria ou use a busca no topo para ver todos os tipos de serviço.</p>
     </div>
-    <p class="cat-hint" id="cat-hint"></p>
+    <p class="cat-hint" id="cat-hint" style="display:none;"></p>
     <div class="cat-grid" id="cat-grid"></div>
+    <div class="cat-more"><button class="btn-link" id="btn-cat-more" type="button"></button></div>
   </section>
 
   <!-- STEP 2: listagem filtrada -->
@@ -657,6 +657,14 @@
   </section>
 
   <!-- STEP 6: meus serviços (histórico do cliente) -->
+  <section id="step-messages" style="display:none;">
+    <button class="btn-link" id="btn-messages-back">← Voltar para o início</button>
+    <div class="chat-wrap" style="margin-top:16px;">
+      <div class="chat-header"><div class="who"><div class="name">Minhas conversas</div><div class="role">Mensagens com os profissionais</div></div></div>
+      <div class="inbox-list" id="msg-list"></div>
+    </div>
+  </section>
+
   <section id="step-my-services" style="display:none;">
     <button class="btn-link" id="btn-my-services-back">← Voltar para o início</button>
     <div class="step-head" style="margin-top:16px;">
