@@ -22,6 +22,10 @@ services:
         sync: false
       - key: SEED_DEMO         # 1 = cria os perfis de demonstração na primeira subida
         value: "1"
+      - key: DEMO_MODE         # 1 = modo apresentação: o código de verificação aparece na tela (sem e-mail real). Tire/zere quando configurar o Resend
+        value: "1"
+      - key: DEMO_PASSWORD     # senha do profissional de demonstração (Antônio Souza); escolha uma e passe ao professor
+        sync: false
       - key: RESEND_API_KEY    # chave do serviço de e-mail Resend (resend.com). Sem ela, ninguém recebe códigos por e-mail
         sync: false
       - key: MAIL_FROM         # remetente, ex.: Serviço Certo <nao-responda@seudominio.com.br> (domínio verificado no Resend)

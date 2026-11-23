@@ -20,7 +20,8 @@ const db = openDb(dbPath);
 
 // Opcional: cria os perfis de exemplo (marcados como "demonstração") se ainda não existirem
 if (process.env.SEED_DEMO === '1') {
-  const n = seed(db, dataKey, path.resolve(here, '../../site/app.js'), '');
+  const demoMode = process.env.DEMO_MODE === '1';
+  const n = seed(db, dataKey, path.resolve(here, '../../site/app.js'), demoMode ? (process.env.DEMO_PASSWORD || '') : '');
   if (n) console.log(`${n} perfis de demonstração criados.`);
 }
 const sendMail = makeMailer({ apiKey: process.env.RESEND_API_KEY, from: process.env.MAIL_FROM, isProd });
@@ -34,7 +35,8 @@ const app = createApp({
     uploadDir: process.env.UPLOAD_DIR || './data/uploads',
     siteDir: process.env.SITE_DIR || path.resolve(here, '../../site'),
     // Só em desenvolvimento: devolve o código de verificação na resposta (não há SMS/e-mail real ainda)
-    echoCodes: !isProd && process.env.DEV_ECHO_CODES === '1',
+    // DEMO_MODE=1 (apresentação/protótipo): mostra o código na tela mesmo em produção. Desligue quando o e-mail real estiver configurado.
+    echoCodes: (!isProd && process.env.DEV_ECHO_CODES === '1') || process.env.DEMO_MODE === '1',
     sendMail,
     deliver: (channel, to, code) => {
       if (channel === 'email') {

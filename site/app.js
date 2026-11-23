@@ -1989,7 +1989,10 @@ document.getElementById("btn-rq-send").addEventListener("click", async ()=>{
   }catch(e){ toast(e.message, true); }
 });
 document.getElementById("link-requests").addEventListener("click", ()=>{ document.getElementById("account-menu").classList.remove("open"); openRequests(); });
-document.getElementById("btn-hero-quote").addEventListener("click", ()=> openRequests());
+document.getElementById("btn-hero-quote").addEventListener("click", ()=>{
+  if(session && session.role === "pro"){ openProArea(); toast("Você está como profissional. Aqui estão os pedidos de orçamento abertos."); return; }
+  openRequests();
+});
 document.getElementById("btn-requests-back").addEventListener("click", ()=> showSection("step-categories"));
 document.getElementById("link-quote-from-listing").addEventListener("click", (e)=>{ e.preventDefault(); openRequests(currentCategory && currentCategory.name); });
 

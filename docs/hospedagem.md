@@ -34,3 +34,10 @@ Sem e-mail configurado, os códigos de verificação e de "esqueci minha senha" 
 2. Crie uma chave de API ("API Keys") e cole em `RESEND_API_KEY` nas variáveis do Render. Em `MAIL_FROM` coloque o remetente, por exemplo `Serviço Certo <nao-responda@seudominio.com.br>`.
 3. Salve. O serviço reinicia e passa a enviar e-mails. A chave nunca vai para o GitHub.
 SMS (verificação de telefone) ainda não está ligado a nenhum provedor.
+
+## Modo apresentação (DEMO_MODE)
+
+Para mostrar o protótipo sem e-mail real: deixe `DEMO_MODE=1` no Render. O código de verificação aparece na própria tela
+(sem isso, ninguém consegue confirmar e-mail, pedir orçamento nem pagar). Defina também `DEMO_PASSWORD` (senha do
+profissional de demonstração **Antônio Souza**, login `antonio.souza@demo.servicocerto.invalid`). Depois da apresentação,
+configure o Resend e apague `DEMO_MODE`.
