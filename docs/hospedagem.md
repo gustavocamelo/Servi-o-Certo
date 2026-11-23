@@ -41,3 +41,7 @@ Para mostrar o protótipo sem e-mail real: deixe `DEMO_MODE=1` no Render. O cód
 (sem isso, ninguém consegue confirmar e-mail, pedir orçamento nem pagar). Defina também `DEMO_PASSWORD` (senha do
 profissional de demonstração **Antônio Souza**, login `antonio.souza@demo.servicocerto.invalid`). Depois da apresentação,
 configure o Resend e apague `DEMO_MODE`.
+
+## Demonstração grátis no Render
+
+O `render.yaml` está no plano **free**, sem disco: serve para apresentar. O site dorme após ~15 min sem acesso (o 1º acesso leva ~1 min) e os dados cadastrados somem a cada reinício; os 109 perfis de exemplo voltam sozinhos. Para uso real, volte para `plan: starter` e acrescente `disk:` (1 GB em `/data`).

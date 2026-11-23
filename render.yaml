@@ -1,16 +1,13 @@
 # Blueprint do Render (https://render.com): cria o serviço e o disco com um clique.
-# Atenção: disco persistente só existe em plano pago (Starter). Sem disco, o banco e as fotos
-# são apagados a cada reinício, então não use o plano grátis para dados de verdade.
+# MODO DEMONSTRAÇÃO: plano grátis, sem disco. O banco e as fotos são apagados a cada reinício
+# (os perfis de exemplo voltam sozinhos) e o site "dorme" após ~15 min sem acesso.
+# Para uso real: troque para `plan: starter` e acrescente o bloco `disk:` (1 GB em /data).
 services:
   - type: web
     name: servico-certo
     runtime: docker
-    plan: starter
+    plan: free
     healthCheckPath: /api/health
-    disk:
-      name: dados
-      mountPath: /data
-      sizeGB: 1
     envVars:
       - key: NODE_ENV
         value: production
@@ -18,7 +15,7 @@ services:
         generateValue: true
       - key: ADMIN_KEY         # senha da página /admin.html
         generateValue: true
-      - key: ALLOWED_ORIGIN    # preencha com o endereço do site, ex.: https://servico-certo.onrender.com
+      - key: ALLOWED_ORIGIN    # opcional na demonstração (pode ficar vazio). Para uso real: https://seu-endereco.onrender.com
         sync: false
       - key: SEED_DEMO         # 1 = cria os perfis de demonstração na primeira subida
         value: "1"
