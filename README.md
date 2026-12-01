@@ -1,3 +1,5 @@
+> **Para rodar a demonstração:** veja [COMO-RODAR.md](COMO-RODAR.md) — no Mac, dois cliques em `INICIAR-MAC.command`.
+
 # Serviço Certo
 
 Marketplace de serviços: o cliente escolhe o serviço (pedreiro, pintor, diarista, mecânico e mais de 40 categorias) e encontra profissionais autônomos por localização, avaliação e especialização.
